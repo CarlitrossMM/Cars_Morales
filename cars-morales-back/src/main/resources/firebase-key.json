@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "carsmorales-d60f3",
+  "private_key_id": "1cdbb09eb5104582c830974fd0993e324d528937",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCpF1fhA/oOMWCg\nEVXEzX+WQ2Opae2UUjbmyIyBTBL9cQK0k7r2XvImOD4RsRhjKjKStCNoyLoBSK0v\nDRARJDNTE4WGKeqkK7BgMoL0tUNFT5YuRC0kdf8Dv21Etzv71uDjp1nc1RtpmAHu\nnmWrWWB8tWDgF+8Uu199kcoyqlClkXe+n+nHLcG9RSF2+da/hoy2cnSVsT3/RBx9\nUI6CyUyntnSDFcEQxA7DBDN36PdvWsISayw7/y6IN+pdLZdusINXV4EG05NnjD27\nmskL0dd6s8a7fCp07pVRwit2ebfhYzrx7BJdT0Zr+Z4+6ujeAnToCoCFTc29fw5j\nsEqRJMWXAgMBAAECggEAUIo94X/zay85xwR6xfLcAsa2gctiznMak3KS+kMyCGX7\n0+dJ9m/jBzFi3yprY1CGJjqHYzG450OmufKO5JtJlxiFURJGIUxuBmQI3GY6VJlD\n/2WZ2vQZM7/KXCCrAZmoJMdhlj4rgHBW+0GXS7aWrs/2BMdhqY5WPYljth5Jq5KI\nJzZBybpcCVpNzdXQFJFcz2swPqRTyWvuNRSeA/3u0HhMtgGfoUq2ioAvjN9+ec0/\nO345jIYUZV9pvr7OJHm6ozFGHVs7RUgIJHTwBVJ0rg+x66L/KJw+y5I4detdbT3g\nm0UBvU/oeRI51+seYUYyu8xWAjqPI96SUg40P6CNAQKBgQDUniUUNNyrOSba2qDl\nLvhiqzCvDxmu+brnFtdsIb3kJyCGr7770Ntx935N3dX24OcnwNtGLwy88O7stkfC\nZTbO3QlBmG1iH23e1aGfCii11rfn1sPJKsxa21beOsg2gbzLXmrEqEBx+tF5qwXD\ndHg1XxChknYiLr2lNJLnT2SRaQKBgQDLl6LH7OLzlR/KrWAtcdbYjZ5pdq1znb9W\ndUb8H/7J4HH/0NwJ2d61Buh86qXeoHaL8cvSiuqQM4fZlT6wqeLyTh6r9QO174WG\n0QC84gSBjedmvS8sDWtBFyYeUp/lKFDmxoBo2YWpuTy4Pgo6b6tpo30zuaDPp5Lo\n+2lwyiy+/wKBgQC6WWFmNG60I4NKjhQ2ytQopqIkzLdWBMsrf3mP7ILiVOjNI3vg\neU3ctW6eELBXkQcIcJ+/A73GW+UM0zZRyyQeatySAWbdeW5ywArHub+0oFzPdgxj\nZH93ooaggCS6oTs3g6lQc6cIPy0Z1itXA93X6VpKQnQHwa+1/D5FPfCHAQKBgGY/\nh59E105iLI9Lt6vbKn2j0lVBJyeTqA6x466oGvwkXtyNdpTz+KeOCqEB77/5ctAh\n5a2d2uQFHUsna06qY7IxjbHq4awz2Sm2Odqi4IR4UikFBnXnX2BXUeuUr30VXFwq\ngT8nT7vHrjkR320tvDbXxv99UMg5bszXx0LAJuzdAoGBALhjvXTaPBo5jpj4JWxC\n6ng0+CvjwFthYi631z0oyWFT/Qe52E5VZOX1Nf4VfBDabFSvO3jvzQP7zWIotW9u\nYUQ2qKWZpCUia0U+kKbSRGhLSUtilZqm8urk4+ENCtbGZdtWYJNuQTvxauRJtgKW\n6drWaHnGhBqOjScxNOpOrMFW\n-----END PRIVATE KEY-----\n",
+  "client_email": "firebase-adminsdk-fbsvc@carsmorales-d60f3.iam.gserviceaccount.com",
+  "client_id": "101809716667514013353",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/firebase-adminsdk-fbsvc%40carsmorales-d60f3.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

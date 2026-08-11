@@ -1,0 +1,543 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+
+const API_BASE_URL = 'http://localhost:8080/api';
+
+/* ───────────────────────── INLINE STYLE OBJECTS ───────────────────────── */
+const styles = {
+  page: {
+    color: '#e2e8f0',
+    padding: '1.5rem 1.5rem 4rem',
+    fontFamily: "'Inter', 'Outfit', system-ui, sans-serif"
+  },
+  header: {
+    maxWidth: '75rem',
+    margin: '0 auto 2.5rem',
+    display: 'flex',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '1.25rem',
+    paddingBottom: '1.5rem',
+    borderBottom: '1px solid #1e293b'
+  },
+  headerLeft: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.875rem'
+  },
+  headerIcon: {
+    width: '48px',
+    height: '48px',
+    borderRadius: '1rem',
+    background: 'rgba(245,158,11,0.12)',
+    border: '1px solid rgba(245,158,11,0.25)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '1.5rem'
+  },
+  headerTitle: {
+    fontSize: '1.625rem',
+    fontWeight: 850,
+    color: '#ffffff',
+    margin: 0,
+    letterSpacing: '-0.02em'
+  },
+  headerSub: {
+    fontSize: '0.75rem',
+    color: '#64748b',
+    margin: '0.25rem 0 0'
+  },
+  headerActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.75rem'
+  },
+  btnAction: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    padding: '0.625rem 1.125rem',
+    background: '#0f172a',
+    color: '#cbd5e1',
+    fontWeight: 600,
+    fontSize: '0.8rem',
+    borderRadius: '0.75rem',
+    border: '1px solid #334155',
+    cursor: 'pointer',
+    transition: 'background 0.2s'
+  },
+  btnDanger: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    padding: '0.625rem 1.125rem',
+    background: 'rgba(127,29,29,0.3)',
+    color: '#fca5a5',
+    fontWeight: 600,
+    fontSize: '0.8rem',
+    borderRadius: '0.75rem',
+    border: '1px solid rgba(153,27,27,0.4)',
+    cursor: 'pointer'
+  },
+  main: {
+    maxWidth: '75rem',
+    margin: '0 auto',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2.5rem'
+  },
+  sectionTitle: {
+    fontSize: '1.25rem',
+    fontWeight: 700,
+    color: '#ffffff',
+    margin: '0 0 1.25rem',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem'
+  },
+  sectionIcon: {
+    color: '#fbbf24'
+  },
+
+  /* ─── PIN CARD ─── */
+  pinCard: {
+    background: 'linear-gradient(135deg, rgba(15,23,42,1) 0%, rgba(30,41,59,0.8) 100%)',
+    border: '2px solid #f59e0b',
+    borderRadius: '1.5rem',
+    padding: '2rem 2.5rem',
+    boxShadow: '0 0 40px rgba(245,158,11,0.08), 0 15px 30px rgba(0,0,0,0.4)',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    textAlign: 'center',
+    position: 'relative',
+    overflow: 'hidden'
+  },
+  pinGlow: {
+    position: 'absolute',
+    top: '-50%',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: '300px',
+    height: '300px',
+    background: 'radial-gradient(circle, rgba(245,158,11,0.06) 0%, transparent 70%)',
+    pointerEvents: 'none'
+  },
+  pinHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.75rem',
+    marginBottom: '1rem',
+    position: 'relative',
+    zIndex: 1
+  },
+  pinWatch: {
+    width: '48px',
+    height: '48px',
+    borderRadius: '1rem',
+    background: 'rgba(245,158,11,0.12)',
+    border: '1px solid rgba(245,158,11,0.3)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '1.5rem'
+  },
+  pinTitle: {
+    fontSize: '1.1rem',
+    fontWeight: 700,
+    color: '#fbbf24',
+    margin: 0
+  },
+  pinSubtitle: {
+    fontSize: '0.75rem',
+    color: '#94a3b8',
+    margin: 0
+  },
+  pinDigits: {
+    fontSize: '3.5rem',
+    fontFamily: "'Courier New', 'Fira Code', monospace",
+    fontWeight: 900,
+    letterSpacing: '0.5em',
+    color: '#ffffff',
+    textShadow: '0 0 20px rgba(245,158,11,0.3)',
+    margin: '1rem 0 0.5rem',
+    padding: '0.75rem 1.5rem',
+    background: '#020617',
+    border: '1px solid #1e293b',
+    borderRadius: '1rem',
+    position: 'relative',
+    zIndex: 1,
+    userSelect: 'all'
+  },
+  pinInstruction: {
+    fontSize: '0.8rem',
+    color: '#64748b',
+    lineHeight: 1.5,
+    maxWidth: '22rem',
+    margin: '0.75rem 0 0',
+    position: 'relative',
+    zIndex: 1
+  },
+
+  /* ─── Vehicle Cards ─── */
+  vehiclesGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+    gap: '1.5rem'
+  },
+  vehicleCard: {
+    background: '#0f172a',
+    border: '1px solid #1e293b',
+    borderRadius: '1.25rem',
+    padding: '1.5rem',
+    boxShadow: '0 10px 25px rgba(0,0,0,0.35)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '1rem',
+    transition: 'transform 0.2s, border-color 0.2s'
+  },
+  cardTop: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: '1rem'
+  },
+  modelName: {
+    fontSize: '1.15rem',
+    fontWeight: 700,
+    color: '#ffffff',
+    margin: 0
+  },
+  plateBadge: {
+    display: 'inline-block',
+    fontFamily: 'monospace',
+    fontSize: '0.75rem',
+    fontWeight: 700,
+    color: '#f59e0b',
+    background: '#020617',
+    border: '1px solid #1e293b',
+    borderRadius: '0.5rem',
+    padding: '0.3rem 0.625rem',
+    marginTop: '0.5rem'
+  },
+  statusBadge: (status) => ({
+    padding: '0.4rem 0.75rem',
+    borderRadius: '0.75rem',
+    fontSize: '0.7rem',
+    fontWeight: 700,
+    border: '1px solid',
+    whiteSpace: 'nowrap',
+    background: status === 'Listo' ? 'rgba(16,185,129,0.1)' : status === 'Pintura' ? 'rgba(168,85,247,0.1)' : status === 'Hojalatería' ? 'rgba(59,130,246,0.1)' : 'rgba(245,158,11,0.1)',
+    borderColor: status === 'Listo' ? '#10b981' : status === 'Pintura' ? '#a855f7' : status === 'Hojalatería' ? '#3b82f6' : '#f59e0b',
+    color: status === 'Listo' ? '#34d399' : status === 'Pintura' ? '#c084fc' : status === 'Hojalatería' ? '#60a5fa' : '#fbbf24'
+  }),
+  quoteSection: {
+    background: '#020617',
+    border: '1px solid #1e293b',
+    borderRadius: '1rem',
+    padding: '1rem'
+  },
+  quoteTitle: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    fontSize: '0.7rem',
+    fontWeight: 700,
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginBottom: '0.5rem'
+  },
+  quoteText: {
+    fontSize: '0.825rem',
+    color: '#cbd5e1',
+    lineHeight: 1.5,
+    margin: 0,
+    whiteSpace: 'pre-line'
+  },
+
+  /* ─── Table ─── */
+  tableCard: {
+    background: '#0f172a',
+    border: '1px solid #1e293b',
+    borderRadius: '1.25rem',
+    overflow: 'hidden',
+    boxShadow: '0 10px 25px rgba(0,0,0,0.3)'
+  },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '0.8rem'
+  },
+  thRow: {
+    background: '#020617',
+    borderBottom: '1px solid #1e293b'
+  },
+  th: {
+    padding: '1rem 1.25rem',
+    fontWeight: 700,
+    fontSize: '0.7rem',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    textAlign: 'left'
+  },
+  td: {
+    padding: '1rem 1.25rem',
+    borderBottom: '1px solid rgba(30,41,59,0.5)',
+    verticalAlign: 'middle'
+  },
+  appStatusBadge: (status) => ({
+    padding: '0.3rem 0.625rem',
+    borderRadius: '9999px',
+    fontSize: '0.7rem',
+    fontWeight: 700,
+    border: '1px solid',
+    display: 'inline-block',
+    background: status === 'COMPLETADA' ? 'rgba(16,185,129,0.1)' : status === 'CANCELADA' ? 'rgba(239,68,68,0.1)' : 'rgba(59,130,246,0.1)',
+    borderColor: status === 'COMPLETADA' ? '#10b981' : status === 'CANCELADA' ? '#ef4444' : '#3b82f6',
+    color: status === 'COMPLETADA' ? '#34d399' : status === 'CANCELADA' ? '#f87171' : '#60a5fa'
+  }),
+
+  /* ─── Empty States ─── */
+  emptyState: {
+    background: 'rgba(15,23,42,0.6)',
+    border: '1px dashed #1e293b',
+    borderRadius: '1.25rem',
+    padding: '2.5rem',
+    textAlign: 'center',
+    color: '#64748b'
+  },
+  emptyIcon: {
+    fontSize: '2.25rem',
+    marginBottom: '0.75rem'
+  },
+  emptyText: {
+    fontSize: '0.875rem',
+    fontWeight: 500,
+    color: '#cbd5e1',
+    margin: '0 0 0.25rem'
+  },
+  emptySubtext: {
+    fontSize: '0.75rem',
+    color: '#475569',
+    margin: 0
+  }
+};
+
+/* ───────────────────────── COMPONENT ───────────────────────── */
+export default function ClientDashboardPage() {
+  const { user, login, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const [vehicles, setVehicles] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    fetchClientData();
+  }, [user]);
+
+  const fetchClientData = async () => {
+    setLoading(true);
+    try {
+      const [resVeh, resApp, resUsers] = await Promise.all([
+        fetch(`${API_BASE_URL}/vehicles/user/${user.id}`),
+        fetch(`${API_BASE_URL}/appointments/user/${user.id}`),
+        fetch(`${API_BASE_URL}/auth/users`)
+      ]);
+
+      if (resVeh.ok) setVehicles(await resVeh.json());
+      if (resApp.ok) setAppointments(await resApp.json());
+      if (resUsers.ok) {
+        const allUsers = await resUsers.json();
+        const currentUser = allUsers.find(u => u.id === user.id);
+        if (currentUser && currentUser.wearablePin && currentUser.wearablePin !== user.wearablePin) {
+          login(currentUser);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching client data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  return (
+    <div style={styles.page}>
+      {/* ─── Header ─── */}
+      <header style={styles.header}>
+        <div style={styles.headerLeft}>
+          <div style={styles.headerIcon}>🚗</div>
+          <div>
+            <h1 style={styles.headerTitle}>
+              Bienvenido, <span style={{ color: '#fbbf24' }}>{user?.name}</span>
+            </h1>
+            <p style={styles.headerSub}>Panel del Cliente • Seguimiento de Reparación y Cotizaciones</p>
+          </div>
+        </div>
+
+        <div style={styles.headerActions}>
+          <button onClick={fetchClientData} disabled={loading} style={styles.btnAction}>
+            {loading ? '⏳' : '🔄'} Actualizar
+          </button>
+          <button onClick={handleLogout} style={styles.btnDanger}>
+            🚪 Cerrar Sesión
+          </button>
+        </div>
+      </header>
+
+      {/* ─── Main ─── */}
+      <main style={styles.main}>
+
+        {/* ═══ CARD: Vincula tu Smartwatch (PIN) ═══ */}
+        {user?.wearablePin && (
+          <section>
+            <div style={styles.pinCard}>
+              <div style={styles.pinGlow} />
+              <div style={styles.pinHeader}>
+                <div style={styles.pinWatch}>⌚</div>
+                <div style={{ textAlign: 'left' }}>
+                  <h2 style={styles.pinTitle}>Vincula tu Smartwatch</h2>
+                  <p style={styles.pinSubtitle}>Tu código único de emparejamiento</p>
+                </div>
+              </div>
+
+              <div style={styles.pinDigits}>
+                {user.wearablePin}
+              </div>
+
+              <p style={styles.pinInstruction}>
+                Ingresa este código en tu reloj para recibir alertas instantáneas cuando tu vehículo esté listo para recoger.
+              </p>
+            </div>
+          </section>
+        )}
+        
+        {/* ═══ Mis Vehículos ═══ */}
+        <section>
+          <h2 style={styles.sectionTitle}>
+            <span style={styles.sectionIcon}>🔧</span>
+            Mis Vehículos en Taller ({vehicles.length})
+          </h2>
+
+          {loading ? (
+            <div style={{ ...styles.emptyState, borderStyle: 'solid' }}>
+              <div style={styles.emptyIcon}>⏳</div>
+              <p style={styles.emptyText}>Cargando información de tus vehículos...</p>
+            </div>
+          ) : vehicles.length === 0 ? (
+            <div style={styles.emptyState}>
+              <div style={styles.emptyIcon}>🚗</div>
+              <p style={styles.emptyText}>No tienes ningún vehículo en el taller en este momento.</p>
+              <p style={styles.emptySubtext}>Cuando ingreses tu auto a servicio, el equipo de Cars Morales lo vinculará a tu cuenta.</p>
+            </div>
+          ) : (
+            <div style={styles.vehiclesGrid}>
+              {vehicles.map((v) => (
+                <div
+                  key={v.id}
+                  style={styles.vehicleCard}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = '#fbbf24';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = '#1e293b';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                  }}
+                >
+                  <div style={styles.cardTop}>
+                    <div>
+                      <h3 style={styles.modelName}>{v.model}</h3>
+                      <span style={styles.plateBadge}>Placa: {v.plate}</span>
+                    </div>
+                    <span style={styles.statusBadge(v.repairStatus)}>
+                      {v.repairStatus === 'Listo' ? '¡Listo! 🚗✨' : v.repairStatus}
+                    </span>
+                  </div>
+
+                  <div style={styles.quoteSection}>
+                    <div style={styles.quoteTitle}>
+                      <span>📋</span> Detalles de Cotización
+                    </div>
+                    <p style={styles.quoteText}>
+                      {v.quoteDetails || 'El mecánico asignado está elaborando el diagnóstico y cotización del servicio.'}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ═══ Mis Citas ═══ */}
+        <section>
+          <h2 style={styles.sectionTitle}>
+            <span style={styles.sectionIcon}>📅</span>
+            Mis Citas Programadas ({appointments.length})
+          </h2>
+
+          {loading ? (
+            <div style={{ ...styles.emptyState, borderStyle: 'solid' }}>
+              <div style={styles.emptyIcon}>⏳</div>
+              <p style={styles.emptyText}>Cargando citas...</p>
+            </div>
+          ) : appointments.length === 0 ? (
+            <div style={styles.emptyState}>
+              <div style={styles.emptyIcon}>📅</div>
+              <p style={styles.emptyText}>No tienes citas agendadas activas.</p>
+            </div>
+          ) : (
+            <div style={styles.tableCard}>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={styles.table}>
+                  <thead>
+                    <tr style={styles.thRow}>
+                      <th style={styles.th}>Fecha Cita</th>
+                      <th style={styles.th}>Vehículo</th>
+                      <th style={styles.th}>Motivo / Falla</th>
+                      <th style={styles.th}>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {appointments.map((a) => (
+                      <tr
+                        key={a.id}
+                        style={{ transition: 'background 0.15s' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(30,41,59,0.4)'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                      >
+                        <td style={{ ...styles.td, fontWeight: 600, color: '#fbbf24' }}>🕐 {a.date}</td>
+                        <td style={{ ...styles.td, color: '#ffffff', fontWeight: 500 }}>{a.vehicleDetails}</td>
+                        <td style={{ ...styles.td, color: '#cbd5e1' }}>{a.issue}</td>
+                        <td style={styles.td}>
+                          <span style={styles.appStatusBadge(a.status || 'PENDIENTE')}>
+                            {a.status || 'PENDIENTE'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

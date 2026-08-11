@@ -1,0 +1,89 @@
+package com.carsmorales.backend.service;
+
+import com.carsmorales.backend.model.Vehicle;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.firebase.messaging.Message;
+import com.google.firebase.messaging.Notification;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class FirebaseService {
+
+    private static final Logger logger = LoggerFactory.getLogger(FirebaseService.class);
+
+    private final FirebaseDatabase firebaseDatabase;
+
+    public FirebaseService(FirebaseDatabase firebaseDatabase) {
+        this.firebaseDatabase = firebaseDatabase;
+    }
+
+    /**
+     * Envía una notificación push FCM al token dado.
+     */
+    public void sendPushNotification(String token, String title, String body) {
+        if (token == null || token.trim().isEmpty()) {
+            logger.warn("No FCM token provided for vehicle. Skipping push notification.");
+            return;
+        }
+
+        try {
+            Message message = Message.builder()
+                    .setToken(token)
+                    .setNotification(Notification.builder()
+                            .setTitle(title)
+                            .setBody(body)
+                            .build())
+                    .putData("click_action", "FLUTTER_NOTIFICATION_CLICK")
+                    .putData("status", "READY")
+                    .build();
+
+            String response = FirebaseMessaging.getInstance().send(message);
+            logger.info("Successfully sent FCM push notification. Response ID: {}", response);
+        } catch (Exception e) {
+            logger.error("Failed to send Firebase Push Notification to token {}: {}", token, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Escribe una notificación en Firebase Realtime Database para el Wearable/Smartwatch.
+     * Ruta: /wearable_notifications/{userId}/{notificationId}
+     */
+    public void writeWearableNotification(Long userId, Vehicle vehicle) {
+        try {
+            FirebaseDatabase db = (firebaseDatabase != null) ? firebaseDatabase : FirebaseDatabase.getInstance();
+            if (db == null) {
+                logger.warn("FirebaseDatabase instance is null. Skipping RTDB write. Check firebase-key.json configuration.");
+                return;
+            }
+
+            String notificationId = UUID.randomUUID().toString();
+            DatabaseReference ref = db.getReference(
+                    "wearable_notifications/" + userId + "/" + notificationId
+            );
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("vehicleId", vehicle.getId());
+            payload.put("vehicleModel", vehicle.getModel());
+            payload.put("plates", vehicle.getPlate());
+            payload.put("title", "¡Vehículo Listo!");
+            payload.put("message", "Tu vehículo con placas " + vehicle.getPlate() + " ya está listo para ser recogido.");
+            payload.put("status", vehicle.getRepairStatus());
+            payload.put("timestamp", System.currentTimeMillis());
+            payload.put("read", false);
+
+            ref.setValueAsync(payload);
+
+            logger.info("Wearable notification written to Firebase RTDB at /wearable_notifications/{}/{}", userId, notificationId);
+        } catch (Exception e) {
+            logger.error("Failed to write wearable notification to Firebase RTDB for userId {}: {}", userId, e.getMessage(), e);
+        }
+    }
+}

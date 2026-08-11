@@ -1,0 +1,21 @@
+# Maven build binaries
+maven/
+
+# Backend targets
+cars-morales-back/target/
+cars-morales-back/.idea/
+cars-morales-back/*.iml
+
+# Frontend node modules and build output
+cars-morales-front/node_modules/
+cars-morales-front/dist/
+cars-morales-front/.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Agent settings
+.gemini/
+.agents/
+*.log
