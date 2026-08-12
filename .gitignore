@@ -5,6 +5,8 @@ maven/
 cars-morales-back/target/
 cars-morales-back/.idea/
 cars-morales-back/*.iml
+cars-morales-back\src\main\resources\firebase-key.json
+cars-morales-back\src\main\resources\carsmorales-d60f3-firebase-adminsdk-fbsvc-1cdbb09eb5.json
 
 # Frontend node modules and build output
 cars-morales-front/node_modules/

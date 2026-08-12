@@ -33,6 +33,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/auth/wearable/login").permitAll()
+                .requestMatchers("/api/wearable/**").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
                 .anyRequest().permitAll()
             );
