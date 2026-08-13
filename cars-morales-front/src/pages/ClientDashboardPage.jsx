@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = 'https://cars-morales-backend.onrender.com/api';
 
 /* ───────────────────────── INLINE STYLE OBJECTS ───────────────────────── */
 const styles = {

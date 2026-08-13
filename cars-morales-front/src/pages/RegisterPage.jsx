@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = 'https://cars-morales-backend.onrender.com/api';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');

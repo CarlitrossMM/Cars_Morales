@@ -79,8 +79,8 @@ class PinLoginScreen extends StatefulWidget {
 class _PinLoginScreenState extends State<PinLoginScreen> {
   String pin = "";
   bool isLoading = false;
-  // Si ejecutas en emulador usa 10.0.2.2, si ejecutas en Chrome usa localhost:8080
-  final String backendUrl = "http://localhost:8080/api/auth/wearable/login";
+  // Backend en Render: usar la URL desplegada tanto en emulador como en web
+  final String backendUrl = "https://cars-morales-backend.onrender.com/api/auth/wearable/login";
 
   void _onKeyPress(String digit) {
     if (pin.length < 4) {
@@ -230,7 +230,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   // 1. Carga inicial vía HTTP con opción de refresco silencioso
   Future<void> _fetchVehicles({bool isRefresh = false}) async {
-    final baseUrl = kIsWeb ? "http://localhost:8080" : "http://10.0.2.2:8080";
+    final baseUrl = "https://cars-morales-backend.onrender.com";
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/api/wearable/vehicles/${widget.userId}'),

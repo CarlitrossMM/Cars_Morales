@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = 'https://cars-morales-backend.onrender.com/api';
 
 /**
  * AppointmentModal – Formulario de cita con select dinámico de servicios y campos separados.
