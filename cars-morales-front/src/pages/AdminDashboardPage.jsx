@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import Fuse from 'fuse.js';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -389,6 +390,8 @@ export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState('workshop');
   const [appointments, setAppointments] = useState([]);
   const [vehicles, setVehicles] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filteredVehicles, setFilteredVehicles] = useState([]);
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -403,6 +406,8 @@ export default function AdminDashboardPage() {
     quoteDetails: '', fcmToken: '', userId: '', ownerName: '', isWebUser: false
   });
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false);
+  const [creatingVehicle, setCreatingVehicle] = useState(false);
+  const [addVehicleError, setAddVehicleError] = useState(null);
 
   // Toast
   const [notificationToast, setNotificationToast] = useState(null);
@@ -411,6 +416,25 @@ export default function AdminDashboardPage() {
     if (!user || user.role !== 'ADMIN') { navigate('/login'); return; }
     fetchData();
   }, [user]);
+
+  // Setup Fuse instance and compute filtered vehicles when vehicles or searchQuery change
+  useEffect(() => {
+    if (!vehicles || vehicles.length === 0) { setFilteredVehicles([]); return; }
+    if (!searchQuery || searchQuery.trim().length < 2) { setFilteredVehicles(vehicles); return; }
+
+    const options = {
+      includeScore: true,
+      threshold: 0.4,
+      keys: [
+        { name: 'model', weight: 0.6 },
+        { name: 'plate', weight: 0.3 },
+        { name: 'repairStatus', weight: 0.1 }
+      ]
+    };
+    const fuse = new Fuse(vehicles, options);
+    const res = fuse.search(searchQuery).map(r => r.item);
+    setFilteredVehicles(res);
+  }, [vehicles, searchQuery]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -454,10 +478,28 @@ export default function AdminDashboardPage() {
   /* ───── Vehicle CRUD ───── */
   const handleCreateVehicle = async (e) => {
     e.preventDefault();
+    setAddVehicleError(null);
+    if (creatingVehicle) return; // prevent double submit
+
+    // Client-side validations
+    const model = (newVehicle.model || '').trim();
+    const plate = (newVehicle.plate || '').trim();
+    const plateRegex = /^[A-Z0-9-]{4,10}$/i;
+    if (!model) { setAddVehicleError('El campo "Modelo" es obligatorio.'); return; }
+    if (!plate) { setAddVehicleError('El campo "Placa" es obligatorio.'); return; }
+    if (!plateRegex.test(plate)) { setAddVehicleError('La placa tiene un formato inválido.'); return; }
+    if (newVehicle.isWebUser && !newVehicle.userId) { setAddVehicleError('Seleccione un cliente web.'); return; }
+    if (!newVehicle.isWebUser && !newVehicle.ownerName) { setAddVehicleError('El nombre del propietario es obligatorio para clientes de paso.'); return; }
+
+    // Prevent duplicate plate locally
+    const exists = vehicles.find(v => v.plate && v.plate.toLowerCase() === plate.toLowerCase());
+    if (exists) { setAddVehicleError('Ya existe un vehículo con esa placa.'); return; }
+
+    setCreatingVehicle(true);
     try {
       const tokenToUse = newVehicle.fcmToken.trim() || 'fcm_token_smartwatch_demo_' + Math.floor(Math.random() * 100000);
       const payload = {
-        model: newVehicle.model, plate: newVehicle.plate,
+        model: model, plate: plate,
         repairStatus: newVehicle.repairStatus, quoteDetails: newVehicle.quoteDetails,
         fcmToken: tokenToUse,
         userId: newVehicle.isWebUser ? newVehicle.userId : null,
@@ -471,8 +513,12 @@ export default function AdminDashboardPage() {
         setShowAddVehicleModal(false);
         setNewVehicle({ model: '', plate: '', repairStatus: 'En diagnóstico', quoteDetails: '', fcmToken: '', userId: '', ownerName: '', isWebUser: false });
         fetchData();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setAddVehicleError(data.message || 'Error al crear el vehículo.');
       }
-    } catch (err) { console.error('Error creating vehicle:', err); }
+    } catch (err) { console.error('Error creating vehicle:', err); setAddVehicleError('Error de red al crear el vehículo.'); }
+    finally { setCreatingVehicle(false); }
   };
 
   const handleStatusChange = async (vehicleId, newStatus) => {
@@ -566,6 +612,18 @@ export default function AdminDashboardPage() {
         </div>
 
         <div style={styles.headerActions}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <input
+              type="text"
+              placeholder="Buscar vehículos por modelo, placa o estado"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ ...styles.formInput, width: '20rem', marginRight: '0.25rem' }}
+            />
+            {searchQuery && (
+              <button onClick={() => setSearchQuery('')} style={{ ...styles.btnSecondary, padding: '0.5rem' }}>Limpiar</button>
+            )}
+          </div>
           {/* ★ BOTÓN PRINCIPAL DE CRUD — SIEMPRE VISIBLE ★ */}
           <button onClick={() => setShowAddVehicleModal(true)} style={styles.btnPrimary}
             onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#fbbf24'; }}
@@ -644,10 +702,10 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {vehicles.length === 0 ? (
+                  {filteredVehicles.length === 0 ? (
                     <tr><td colSpan="6" style={styles.emptyRow}>No hay vehículos ingresados. Haz clic en <strong>"Nuevo Vehículo"</strong> para registrar uno.</td></tr>
                   ) : (
-                    vehicles.map((v) => (
+                    filteredVehicles.map((v) => (
                       <tr key={v.id} style={{ transition: 'background 0.15s' }}
                           onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(30,41,59,0.4)'; }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
@@ -793,12 +851,16 @@ export default function AdminDashboardPage() {
             <h3 style={styles.modalTitle}>🚗 Registrar Nuevo Vehículo</h3>
             <p style={styles.modalSub}>Ingresa los datos del vehículo para el taller</p>
             <form onSubmit={handleCreateVehicle}>
+              {addVehicleError && (
+                <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '0.5rem', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.18)', color: '#f87171' }}>{addVehicleError}</div>
+              )}
               <label style={styles.formLabel}>Modelo de Auto *</label>
               <input
                 type="text" placeholder="Ej. Chevrolet Aveo 2020"
                 value={newVehicle.model}
                 onChange={(e) => setNewVehicle({...newVehicle, model: e.target.value})}
                 style={styles.formInput} required
+                disabled={creatingVehicle}
               />
 
               <label style={styles.formLabel}>Placa *</label>
@@ -807,6 +869,7 @@ export default function AdminDashboardPage() {
                 value={newVehicle.plate}
                 onChange={(e) => setNewVehicle({...newVehicle, plate: e.target.value})}
                 style={styles.formInput} required
+                disabled={creatingVehicle}
               />
 
               {/* Toggle cliente registrado */}
@@ -816,6 +879,7 @@ export default function AdminDashboardPage() {
                   checked={newVehicle.isWebUser}
                   onChange={(e) => setNewVehicle({...newVehicle, isWebUser: e.target.checked})}
                   style={{ width: '16px', height: '16px', accentColor: '#f59e0b', cursor: 'pointer' }}
+                  disabled={creatingVehicle}
                 />
                 <label htmlFor="isWebUser" style={{ fontSize: '0.8rem', fontWeight: 600, color: '#e2e8f0', cursor: 'pointer' }}>
                   ¿Cliente Registrado en Web?
@@ -830,6 +894,7 @@ export default function AdminDashboardPage() {
                     onChange={(e) => setNewVehicle({...newVehicle, userId: e.target.value})}
                     style={styles.formSelect}
                     required={newVehicle.isWebUser}
+                    disabled={creatingVehicle}
                   >
                     <option value="">Selecciona un cliente</option>
                     {clients.filter(c => c.role === 'CLIENT').map(c => (
@@ -846,6 +911,7 @@ export default function AdminDashboardPage() {
                     onChange={(e) => setNewVehicle({...newVehicle, ownerName: e.target.value})}
                     style={styles.formInput}
                     required={!newVehicle.isWebUser}
+                    disabled={creatingVehicle}
                   />
                 </>
               )}
@@ -856,6 +922,7 @@ export default function AdminDashboardPage() {
                 value={newVehicle.quoteDetails}
                 onChange={(e) => setNewVehicle({...newVehicle, quoteDetails: e.target.value})}
                 style={styles.formInput}
+                disabled={creatingVehicle}
               />
 
               <label style={styles.formLabel}>FCM Token Smartwatch (Opcional)</label>
@@ -864,11 +931,14 @@ export default function AdminDashboardPage() {
                 value={newVehicle.fcmToken}
                 onChange={(e) => setNewVehicle({...newVehicle, fcmToken: e.target.value})}
                 style={{ ...styles.formInput, fontFamily: 'monospace' }}
+                disabled={creatingVehicle}
               />
 
               <div style={styles.modalFooter}>
-                <button type="button" onClick={() => setShowAddVehicleModal(false)} style={{ ...styles.btnSecondary, fontSize: '0.75rem' }}>Cancelar</button>
-                <button type="submit" style={{ ...styles.btnPrimary, fontSize: '0.75rem' }}>Registrar Vehículo</button>
+                <button type="button" onClick={() => setShowAddVehicleModal(false)} style={{ ...styles.btnSecondary, fontSize: '0.75rem' }} disabled={creatingVehicle}>Cancelar</button>
+                <button type="submit" style={{ ...styles.btnPrimary, fontSize: '0.75rem', cursor: creatingVehicle ? 'not-allowed' : 'pointer', opacity: creatingVehicle ? 0.7 : 1 }} disabled={creatingVehicle}>
+                  {creatingVehicle ? 'Registrando...' : 'Registrar Vehículo'}
+                </button>
               </div>
             </form>
           </div>

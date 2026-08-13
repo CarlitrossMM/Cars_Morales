@@ -103,6 +103,9 @@ export default function Footer({ onOpenBooking }) {
           <p className="footer-copy">
             © {new Date().getFullYear()} CARS MORALES QRO. TODOS LOS DERECHOS RESERVADOS.
           </p>
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+            <Link to="/terminos" className="footer-link" style={{ fontSize: '0.85rem' }}>Términos y Condiciones</Link>
+          </div>
           <div className="footer-author">
             Desarrollado por
             <span>Carlos E. Morales M.</span>

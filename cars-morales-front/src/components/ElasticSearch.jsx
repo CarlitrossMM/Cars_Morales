@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import Fuse from 'fuse.js';
 import { services, categories } from '../data/services';
 import { ServiceIcon } from './ServiceCard';
 
@@ -42,38 +43,17 @@ function fuzzyMatch(query, text, maxDist = 2) {
   return { match: false, score: 0, type: 'none' };
 }
 
-function searchServices(query) {
-  if (!query || query.trim().length < 2) return [];
-
-  const q = query.trim().toLowerCase();
-  const results = [];
-
-  for (const service of services) {
-    let totalScore = 0;
-    let matched = false;
-
-    // Nombre (peso 3x)
-    const nameMatch = fuzzyMatch(q, service.nombre, 2);
-    if (nameMatch.match) { totalScore += nameMatch.score * 3; matched = true; }
-
-    // Tags (peso 2x)
-    for (const tag of service.tags) {
-      const tagMatch = fuzzyMatch(q, tag, 1);
-      if (tagMatch.match) { totalScore += tagMatch.score * 2; matched = true; break; }
-    }
-
-    // Descripción (peso 1x)
-    const descMatch = fuzzyMatch(q, service.descripcion, 2);
-    if (descMatch.match) { totalScore += descMatch.score; matched = true; }
-
-    if (matched) {
-      results.push({ ...service, _score: totalScore });
-    }
-  }
-
-  // Ordenar por relevancia
-  results.sort((a, b) => b._score - a._score);
-  return results;
+function createFuseForServices() {
+  const options = {
+    includeScore: true,
+    threshold: 0.4,
+    keys: [
+      { name: 'nombre', weight: 0.6 },
+      { name: 'tags', weight: 0.25 },
+      { name: 'descripcion', weight: 0.15 }
+    ]
+  };
+  return new Fuse(services, options);
 }
 
 function highlightText(text, query) {
@@ -113,7 +93,8 @@ export default function ElasticSearch({ onSelectService }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    const r = searchServices(query);
+    const fuse = createFuseForServices();
+    const r = query && query.trim().length >= 2 ? fuse.search(query).map(i => ({ ...i.item, _score: i.score })) : [];
     setResults(r);
     setShowDropdown(query.trim().length >= 2);
     setSuggestions(r.length === 0 ? getSuggestions(query) : []);

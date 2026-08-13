@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ClientDashboardPage from './pages/ClientDashboardPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import TerminosPage from './pages/TerminosPage';
 
 // Simple Route Guard for Client Role
 function ClientRoute({ children }) {
@@ -90,6 +91,7 @@ function AppContent() {
             <Route path="/servicios" element={<ServicesPage onOpenBooking={handleOpenBooking} />} />
             <Route path="/nosotros" element={<AboutPage />} />
             <Route path="/contacto" element={<ContactPage />} />
+            <Route path="/terminos" element={<TerminosPage />} />
             
             {/* Protected Client Dashboard */}
             <Route 
