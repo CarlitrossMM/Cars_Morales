@@ -77,6 +77,18 @@ public class VehicleController {
         return ResponseEntity.ok(updated);
     }
 
+    @PutMapping("/{id}/link-user")
+    public ResponseEntity<Vehicle> linkUser(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> payload) {
+        if (payload == null || payload.get("userId") == null) {
+            throw new com.carsmorales.backend.exception.BadRequestException("userId es requerido");
+        }
+        Long userId = Long.valueOf(payload.get("userId").toString());
+        Vehicle updated = vehicleService.linkUser(id, userId);
+        return ResponseEntity.ok(updated);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteVehicle(@PathVariable Long id) {
         vehicleService.deleteVehicle(id);

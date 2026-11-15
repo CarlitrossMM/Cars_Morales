@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Cars Morales",
+    "slug": "cars-morales-app",
+    "scheme": "carsmorales",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Cars Morales requiere acceso a la cámara para escanear placas y capturar evidencia fotográfica.",
+        "NSLocationWhenInUseUsageDescription": "Cars Morales requiere su ubicación para despachar asistencia vial de emergencia.",
+        "NSPhotoLibraryUsageDescription": "Cars Morales requiere acceso a la galería para seleccionar evidencia fotográfica."
+      }
+    },
+    "android": {
+      "package": "com.carsmorales.app",
+      "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#060A13"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.INTERNET"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cars Morales requiere acceso a la cámara para escanear placas y capturar evidencia fotográfica."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Cars Morales requiere su ubicación para despachar asistencia vial de emergencia."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cars Morales requiere acceso a la galería para seleccionar evidencia fotográfica."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#060A13"
+        }
+      ],
+      "expo-file-system",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#060A13"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8a827bd2-f7a9-43ad-aa3a-72eb165d8f53"
+      }
+    },
+    "owner": "carlitross"
+  }
+}

@@ -16,4 +16,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByWearablePin(String wearablePin);
 
     boolean existsByWearablePin(String wearablePin);
+
+    java.util.List<User> findByRole(com.carsmorales.backend.model.Role role);
 }

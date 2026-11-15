@@ -3,6 +3,8 @@ package com.carsmorales.backend.service;
 import com.carsmorales.backend.model.Vehicle;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.Notification;
@@ -26,30 +28,41 @@ public class FirebaseService {
     }
 
     /**
-     * Envía una notificación push FCM al token dado.
+     * Envía una notificación push FCM al token dado con canal cars_morales_status.
      */
-    public void sendPushNotification(String token, String title, String body) {
+    public void sendPushNotification(String token, String title, String body, String type, String status, String vehicleId) {
         if (token == null || token.trim().isEmpty()) {
-            logger.warn("No FCM token provided for vehicle. Skipping push notification.");
+            logger.warn("No FCM token provided. Skipping push notification.");
             return;
         }
 
         try {
-            Message message = Message.builder()
+            Message.Builder messageBuilder = Message.builder()
                     .setToken(token)
                     .setNotification(Notification.builder()
                             .setTitle(title)
                             .setBody(body)
                             .build())
-                    .putData("click_action", "FLUTTER_NOTIFICATION_CLICK")
-                    .putData("status", "READY")
-                    .build();
+                    .setAndroidConfig(AndroidConfig.builder()
+                            .setPriority(AndroidConfig.Priority.HIGH)
+                            .setNotification(AndroidNotification.builder()
+                                    .setChannelId("cars_morales_status")
+                                    .build())
+                            .build());
 
-            String response = FirebaseMessaging.getInstance().send(message);
+            if (type != null) messageBuilder.putData("type", type);
+            if (status != null) messageBuilder.putData("status", status);
+            if (vehicleId != null) messageBuilder.putData("vehicleId", vehicleId);
+
+            String response = FirebaseMessaging.getInstance().send(messageBuilder.build());
             logger.info("Successfully sent FCM push notification. Response ID: {}", response);
         } catch (Exception e) {
             logger.error("Failed to send Firebase Push Notification to token {}: {}", token, e.getMessage(), e);
         }
+    }
+
+    public void sendPushNotification(String token, String title, String body) {
+        sendPushNotification(token, title, body, null, null, null);
     }
 
     /**

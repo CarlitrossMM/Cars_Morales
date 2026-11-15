@@ -21,3 +21,4 @@ Thumbs.db
 .gemini/
 .agents/
 *.log
+node_modules

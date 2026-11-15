@@ -33,4 +33,7 @@ public class User {
 
     @Column(unique = true, length = 4)
     private String wearablePin;
+
+    @Column(name = "fcm_token")
+    private String fcmToken;
 }
