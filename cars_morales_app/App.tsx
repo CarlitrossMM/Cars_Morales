@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { StatusBar, Platform } from 'react-native';
+import { StatusBar, Platform, AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider } from './src/context/AuthContext';
@@ -8,6 +9,7 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { Colors } from './src/theme';
 import { navigationRef } from './src/navigation/navigationRef';
 import { NOTIFICATIONS_STORAGE_KEY, StoredNotification } from './src/screens/NotificationsScreen';
+import { processSyncQueue, startOfflineSyncWatcher } from './src/services/offlineSyncService';
 
 // 1. Configurar manejador en primer plano con tipos actuales de expo-notifications
 Notifications.setNotificationHandler({
@@ -22,16 +24,23 @@ Notifications.setNotificationHandler({
 
 export default function App() {
   useEffect(() => {
-    // 2. Crear canal Android al montar la app
+    // 2. Crear canal Android al montar la app (sin sound: 'default' para usar sonido nativo del sistema)
     if (Platform.OS === 'android') {
       Notifications.setNotificationChannelAsync('cars_morales_status', {
         name: 'Estado de Vehículo',
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: Colors.gold,
-        sound: 'default',
       }).catch((err) => console.warn('Error configurando canal Android:', err));
     }
+
+    // 2b. Iniciar observador de sincronización offline automático (NetInfo + AppState)
+    const stopWatcher = startOfflineSyncWatcher();
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        processSyncQueue().catch(() => {});
+      }
+    });
 
     // 3. Listener al recibir notificación (guardar en historial AsyncStorage)
     const receivedSubscription = Notifications.addNotificationReceivedListener(async (notification) => {
@@ -64,14 +73,13 @@ export default function App() {
         if (!navigationRef.isReady()) return;
 
         if (data?.type === 'EMERGENCY') {
-          // Si es alerta de auxilio vial para el Admin -> pestaña AlertsTab
           navigationRef.navigate('AlertsTab');
-        } else if (data?.type === 'VEHICLE_STATUS' || data?.vehicleId) {
-          // Si es cambio de estado de vehículo
+        } else if (
+          data?.type === 'VEHICLE_STATUS' ||
+          data?.type === 'ADMIN_VALIDATION_REQUIRED' ||
+          data?.vehicleId
+        ) {
           const vehicleId = data.vehicleId;
-          const currentRoute = navigationRef.getCurrentRoute()?.name;
-
-          // Intentar abrir detalle si está en admin, o ir a Mis Autos si está en cliente
           try {
             navigationRef.navigate('VehiclesTab', {
               screen: 'VehicleDetail',
@@ -87,17 +95,21 @@ export default function App() {
     });
 
     return () => {
+      stopWatcher();
+      appStateSub.remove();
       receivedSubscription.remove();
       responseSubscription.remove();
     };
   }, []);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.bgBody }}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.bgSurface} />
-      <AuthProvider>
-        <RootNavigator />
-      </AuthProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.bgBody }}>
+        <StatusBar barStyle="light-content" backgroundColor={Colors.bgSurface} />
+        <AuthProvider>
+          <RootNavigator />
+        </AuthProvider>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }

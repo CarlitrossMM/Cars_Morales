@@ -69,14 +69,7 @@ export default function LocationScreen({ navigation }) {
     };
 
     try {
-      // POST simulado o real hacia el backend de Cars Morales
-      // (Si no existe ruta dedicada de despacho vial, conectamos con fallback controlado)
-      try {
-        await api.post('/assistance/dispatch', payload);
-      } catch (err) {
-        // Fallback simulado exitoso si la ruta no está registrada en el backend
-        console.warn('[LocationScreen] Fallback controlado a despacho:', err.message);
-      }
+      await api.post('/assistance/dispatch', payload);
 
       const formattedTime = new Date().toLocaleTimeString();
       setLastSentTimestamp(formattedTime);

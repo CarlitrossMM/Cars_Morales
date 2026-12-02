@@ -276,8 +276,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
           final String status = notification['status'] ?? '';
           final String vehicleId = notification['vehicleId']?.toString() ?? key;
 
-          // Si el estado es 'Listo' y no hemos avisado aún
-          if (status.toLowerCase() == 'listo' && !_shownNotifications.contains(vehicleId)) {
+          // Si el estado es 'Listo' o 'READY' y no hemos avisado aún
+          if ((status.toLowerCase() == 'listo' || status.toUpperCase() == 'READY') && !_shownNotifications.contains(vehicleId)) {
             _shownNotifications.add(vehicleId);
             _showReadyDialog(notification['vehicleModel'] ?? 'Tu vehículo');
           }
@@ -350,13 +350,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
           color: Colors.grey[900],
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
-            side: BorderSide(color: v['status'] == 'Listo' ? Colors.greenAccent : const Color(0xFFF59E0B), width: 0.5),
+            side: BorderSide(color: (v['status'] == 'Listo' || v['status'] == 'READY') ? Colors.greenAccent : const Color(0xFFF59E0B), width: 0.5),
           ),
           child: ListTile(
             dense: true,
             title: Text(v['model'] ?? 'Vehículo', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-            subtitle: Text('Estado: ${v['status']}', style: TextStyle(color: v['status'] == 'Listo' ? Colors.greenAccent : Colors.white70, fontSize: 9)),
-            trailing: v['status'] == 'Listo' ? const Icon(Icons.check_circle, color: Colors.greenAccent, size: 14) : null,
+            subtitle: Text('Estado: ${v['status'] == 'READY' ? 'Listo para entrega' : v['status']}', style: TextStyle(color: (v['status'] == 'Listo' || v['status'] == 'READY') ? Colors.greenAccent : Colors.white70, fontSize: 9)),
+            trailing: (v['status'] == 'Listo' || v['status'] == 'READY') ? const Icon(Icons.check_circle, color: Colors.greenAccent, size: 14) : null,
           ),
         );
       },

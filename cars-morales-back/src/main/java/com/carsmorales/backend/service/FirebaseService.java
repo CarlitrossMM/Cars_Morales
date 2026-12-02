@@ -88,7 +88,9 @@ public class FirebaseService {
             payload.put("plates", vehicle.getPlate());
             payload.put("title", "¡Vehículo Listo!");
             payload.put("message", "Tu vehículo con placas " + vehicle.getPlate() + " ya está listo para ser recogido.");
-            payload.put("status", vehicle.getRepairStatus());
+            // Mantener compatibilidad con APK Wearable que valida status == "Listo"
+            payload.put("status", "Listo");
+            payload.put("backendStatus", vehicle.getRepairStatus());
             payload.put("timestamp", System.currentTimeMillis());
             payload.put("read", false);
 

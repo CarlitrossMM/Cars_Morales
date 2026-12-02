@@ -19,7 +19,8 @@ import {
   fetchVehiclesFromApi,
 } from '../services/vehicleService';
 import { Colors, FontSize, Fonts, Radius, Spacing, Shadows } from '../theme';
-import { REPAIR_STATUS_CONFIG, RepairStatus } from '../constants/repairStatus';
+import { getStatusDisplay } from '../constants/repairStatus';
+import { OfflineSyncBanner } from '../components/OfflineSyncBanner';
 
 type VehicleListNavigationProp = StackNavigationProp<
   VehicleStackParamList,
@@ -52,9 +53,7 @@ export default function VehicleListScreen({ navigation }: Props) {
       setVehicles(apiData);
       setErrorMessage(null);
     } catch (error) {
-      if (!isRefresh && vehicles.length === 0) {
-        setErrorMessage('Sin conexión con el servidor. Mostrando caché si existe.');
-      }
+      setErrorMessage('No fue posible obtener la información');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -92,10 +91,7 @@ export default function VehicleListScreen({ navigation }: Props) {
   }, [fuse, searchQuery, vehicles]);
 
   const renderStatusBadge = (status: string) => {
-    const config = REPAIR_STATUS_CONFIG[status as RepairStatus] || {
-      label: status,
-      color: Colors.textMuted,
-    };
+    const config = getStatusDisplay(status);
     return (
       <View style={[styles.statusBadge, { borderColor: config.color }]}>
         <View style={[styles.statusDot, { backgroundColor: config.color }]} />
@@ -141,6 +137,7 @@ export default function VehicleListScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
+      <OfflineSyncBanner onSynced={() => loadVehiclesData(true)} />
       {/* Buscador */}
       <View style={styles.searchContainer}>
         <Ionicons name="search-outline" size={18} color={Colors.textMuted} style={styles.searchIcon} />
@@ -170,7 +167,7 @@ export default function VehicleListScreen({ navigation }: Props) {
       {loading && !refreshing ? (
         <View style={styles.loaderContainer}>
           <ActivityIndicator size="large" color={Colors.gold} />
-          <Text style={styles.loaderText}>Sincronizando vehículos…</Text>
+          <Text style={styles.loaderText}>Consultando...</Text>
         </View>
       ) : (
         <FlatList

@@ -20,13 +20,13 @@ export function useRegisterPushToken() {
 
       try {
         // 1. await setNotificationChannelAsync ANTES de requestPermissionsAsync en Android
+        // No establecer sound: 'default' porque busca un recurso nativo personalizado llamado "default".
         if (Platform.OS === 'android') {
           await Notifications.setNotificationChannelAsync('cars_morales_status', {
             name: 'Estado de Vehículo',
             importance: Notifications.AndroidImportance.HIGH,
             vibrationPattern: [0, 250, 250, 250],
             lightColor: Colors.gold,
-            sound: 'default',
           });
         }
 

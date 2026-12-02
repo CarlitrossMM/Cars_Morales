@@ -20,15 +20,37 @@ export default function ContactPage() {
     mensaje: ''
   });
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
-    // Reiniciar tras 4s
-    setTimeout(() => {
-      setSubmitted(false);
+    if (sending) return;
+    setSending(true);
+    setSubmitError('');
+
+    try {
+      const response = await fetch('https://cars-morales-backend.onrender.com/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || 'No se pudo enviar tu mensaje.');
+      }
+
+      setSubmitted(true);
       setFormData({ nombre: '', email: '', telefono: '', asunto: '', mensaje: '' });
-    }, 4000);
+      setTimeout(() => {
+        setSubmitted(false);
+      }, 4500);
+    } catch (err) {
+      setSubmitError(err.message || 'Error de conexión al enviar el mensaje.');
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleChange = (e) => {
@@ -72,6 +94,11 @@ export default function ContactPage() {
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit}>
+                    {submitError && (
+                      <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '0.75rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.35)', color: '#f87171', fontSize: '0.85rem' }}>
+                        {submitError}
+                      </div>
+                    )}
                     <div className="form-row">
                       <div className="form-group">
                         <label className="form-label" htmlFor="nombre">Nombre</label>

@@ -5,7 +5,7 @@ export interface UserData {
   id: number;
   name: string;
   email: string;
-  role: 'ADMIN' | 'CLIENT';
+  role: 'ADMIN' | 'CLIENT' | 'MECHANIC';
   wearablePin?: string;
   fcmToken?: string;
 }
@@ -17,6 +17,7 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   isAdmin: boolean;
   isClient: boolean;
+  isMechanic: boolean;
 }
 
 const STORAGE_KEY = '@cars_morales_user';
@@ -64,9 +65,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const isAdmin = user?.role === 'ADMIN';
   const isClient = user?.role === 'CLIENT';
+  const isMechanic = user?.role === 'MECHANIC';
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, isAdmin, isClient }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, isAdmin, isClient, isMechanic }}>
       {children}
     </AuthContext.Provider>
   );

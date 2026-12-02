@@ -15,7 +15,8 @@ import { StackNavigationProp } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
 import { VehicleStackParamList } from '../navigation/types';
 import { Colors, FontSize, Fonts, Radius, Spacing, Shadows } from '../theme';
-import api from '../services/api';
+import { uploadVehicleEvidence } from '../services/vehicleService';
+import { useAuth } from '../context/AuthContext';
 import { borrarArchivoTemporal } from '../utils/borrarArchivoTemporal';
 
 type EvidenceCaptureRouteProp = RouteProp<
@@ -40,6 +41,7 @@ const EVIDENCE_TYPES = [
 ];
 
 export default function EvidenceCaptureScreen({ route, navigation }: Props) {
+  const { user } = useAuth();
   const { vehicleId } = route.params;
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
@@ -114,23 +116,10 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
       );
       manipulatedUri = manipResult.uri;
 
-      // 2. Preparar FormData multipart
-      const formData = new FormData();
-      const filename = manipulatedUri.split('/').pop() || 'evidence.jpg';
-      const fileData = {
-        uri: manipulatedUri,
-        name: filename,
-        type: 'image/jpeg',
-      } as any;
-
-      formData.append('file', fileData);
-      formData.append('tipo', selectedTipo);
-
-      // 3. Subir vía api.post multipart
-      await api.post(`/vehicles/${vehicleId}/evidence`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+      // 2. Subir vía vehicleService (con soporte de cola offline automática)
+      await uploadVehicleEvidence(vehicleId, manipulatedUri, {
+        tipo: selectedTipo,
+        uploadedBy: user?.name || 'Personal de Taller',
       });
 
       Alert.alert(
@@ -144,10 +133,18 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
         ]
       );
     } catch (err: any) {
-      Alert.alert(
-        'Error de Carga',
-        err.response?.data?.message || 'No se pudo subir la fotografía al servidor.'
-      );
+      if (err?.queuedOffline) {
+        Alert.alert(
+          'Guardado en Modo Offline',
+          'Sin conexión a internet. La fotografía quedó en la cola local (Pendiente de sincronizar) y se enviará automáticamente al volver la red.',
+          [{ text: 'OK', onPress: () => navigation.goBack() }]
+        );
+      } else {
+        Alert.alert(
+          'Error de Carga',
+          err.response?.data?.message || 'No se pudo subir la fotografía al servidor.'
+        );
+      }
     } finally {
       // 4. Purgar archivos temporales (original y manipulado) en bloque finally
       await borrarArchivoTemporal(photoUri);

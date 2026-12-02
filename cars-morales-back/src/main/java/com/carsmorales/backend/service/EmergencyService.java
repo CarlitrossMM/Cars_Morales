@@ -1,8 +1,10 @@
 package com.carsmorales.backend.service;
 
+import com.carsmorales.backend.model.AdminNotification;
 import com.carsmorales.backend.model.Emergency;
 import com.carsmorales.backend.model.Role;
 import com.carsmorales.backend.model.User;
+import com.carsmorales.backend.repository.AdminNotificationRepository;
 import com.carsmorales.backend.repository.EmergencyRepository;
 import com.carsmorales.backend.repository.UserRepository;
 import org.slf4j.Logger;
@@ -20,11 +22,17 @@ public class EmergencyService {
     private final EmergencyRepository emergencyRepository;
     private final UserRepository userRepository;
     private final FirebaseService firebaseService;
+    private final AdminNotificationRepository adminNotificationRepository;
 
-    public EmergencyService(EmergencyRepository emergencyRepository, UserRepository userRepository, FirebaseService firebaseService) {
+    public EmergencyService(
+            EmergencyRepository emergencyRepository,
+            UserRepository userRepository,
+            FirebaseService firebaseService,
+            AdminNotificationRepository adminNotificationRepository) {
         this.emergencyRepository = emergencyRepository;
         this.userRepository = userRepository;
         this.firebaseService = firebaseService;
+        this.adminNotificationRepository = adminNotificationRepository;
     }
 
     public Emergency dispatchEmergency(Long userId, Double latitude, Double longitude, Double altitude, Double accuracy, String serviceType) {
@@ -63,6 +71,15 @@ public class EmergencyService {
             String userName = emergency.getUser() != null ? emergency.getUser().getName() : "Cliente";
             String title = "🚨 ¡Solicitud de Auxilio Vial!";
             String body = "Usuario " + userName + " requiere asistencia en coords: " + emergency.getLatitude() + ", " + emergency.getLongitude();
+
+            adminNotificationRepository.save(AdminNotification.builder()
+                    .type("EMERGENCY")
+                    .title(title)
+                    .message(body)
+                    .triggeredBy(userName)
+                    .read(false)
+                    .createdAt(LocalDateTime.now())
+                    .build());
 
             for (User admin : admins) {
                 if (admin.getFcmToken() != null && !admin.getFcmToken().trim().isEmpty()) {

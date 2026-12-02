@@ -48,6 +48,24 @@ public class DataSeeder implements CommandLineRunner {
             logger.info("Users table already contains records. Verifying PINs for existing users...");
         }
 
+        // Asegurar usuario MECHANIC por defecto para el módulo de taller
+        if (!userRepository.existsByEmail("mecanico@carsmorales.com")) {
+            String mechanicPin;
+            do {
+                mechanicPin = String.format("%04d", (int)(Math.random() * 10000));
+            } while (userRepository.existsByWearablePin(mechanicPin));
+
+            User mechanicUser = User.builder()
+                    .name("Ing. Carlos Morales (Mecánico)")
+                    .email("mecanico@carsmorales.com")
+                    .password(passwordEncoder.encode("mecanico123"))
+                    .role(Role.MECHANIC)
+                    .wearablePin(mechanicPin)
+                    .build();
+            userRepository.save(mechanicUser);
+            logger.info("Default MECHANIC user created successfully (Email: mecanico@carsmorales.com)");
+        }
+
         // Asignar PIN a cualquier usuario existente (Admin o Cliente) que no tenga PIN asignado en la BD
         userRepository.findAll().forEach(user -> {
             if (user.getWearablePin() == null || user.getWearablePin().trim().isEmpty()) {

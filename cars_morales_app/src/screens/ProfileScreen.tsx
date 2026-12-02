@@ -26,8 +26,20 @@ export default function ProfileScreen() {
     ]);
   };
 
-  const roleLabel = user?.role === 'ADMIN' ? 'ADMINISTRADOR DEL TALLER' : 'CLIENTE REGISTRADO';
-  const roleColor = user?.role === 'ADMIN' ? Colors.gold : Colors.accentLight;
+  const roleLabel =
+    user?.role === 'ADMIN'
+      ? 'ADMINISTRADOR DEL TALLER'
+      : user?.role === 'MECHANIC'
+      ? 'MECÁNICO DE TALLER'
+      : 'CLIENTE REGISTRADO';
+  const roleColor =
+    user?.role === 'ADMIN'
+      ? Colors.gold
+      : user?.role === 'MECHANIC'
+      ? Colors.goldLight
+      : Colors.accentLight;
+  const roleIcon =
+    user?.role === 'ADMIN' || user?.role === 'MECHANIC' ? 'construct' : 'person';
 
   return (
     <View style={styles.container}>
@@ -37,7 +49,7 @@ export default function ProfileScreen() {
           <View style={styles.avatarRow}>
             <View style={[styles.avatarCircle, { borderColor: roleColor }]}>
               <Ionicons
-                name={user?.role === 'ADMIN' ? 'construct' : 'person'}
+                name={roleIcon}
                 size={28}
                 color={roleColor}
               />

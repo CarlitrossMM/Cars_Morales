@@ -3,6 +3,8 @@ package com.carsmorales.backend.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "vehicles")
 @Getter
@@ -23,10 +25,19 @@ public class Vehicle {
     private String plate;
 
     @Column(nullable = false)
-    private String repairStatus; // Ej: "En diagnóstico", "Hojalatería", "Pintura", "Listo"
+    private String repairStatus; // "En diagnóstico", "Hojalatería", "Pintura", "Reparando", "PENDING_ADMIN_APPROVAL", "READY", "Listo"
 
     @Column(length = 2000)
     private String quoteDetails; // Cotización del vehículo (monto, concepto, repuestos, etc.)
+
+    @Column(length = 1000)
+    private String repairNotes; // Observaciones / notas técnicas de reparación del mecánico
+
+    private LocalDateTime pendingApprovalAt;
+
+    private LocalDateTime approvedAt;
+
+    private String approvedBy;
 
     private String fcmToken;
 

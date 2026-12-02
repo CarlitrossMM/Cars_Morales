@@ -372,7 +372,7 @@ export default function ScannerScreen({ navigation }: Props) {
 
   const handleConfirmManual = () => {
     if (!validarPlaca(manualInput)) {
-      setManualError('Formato inválido. Ej.: QRO-123-A o QR-1234-A');
+      setManualError('Formato inválido. Ej.: QRO-123-A, QR-1234-A o moto H3A44S');
       return;
     }
     const normalized = normalizarPlaca(manualInput) || manualInput;
@@ -601,12 +601,12 @@ export default function ScannerScreen({ navigation }: Props) {
             </View>
 
             <Text style={styles.modalSubtitle}>
-              Escribe las placas oficiales del vehículo (Formatos A o B):
+              Escribe las placas del vehículo (Auto XXX-111-X / XX-1111-X o Moto 6 caracteres):
             </Text>
 
             <TextInput
               style={[styles.modalInput, manualError ? styles.inputError : null]}
-              placeholder="ej. QRO-123-A o MO-1234-X"
+              placeholder="ej. QRO-123-A o H3A44S"
               placeholderTextColor={Colors.textMuted}
               value={manualInput}
               onChangeText={(text) => {

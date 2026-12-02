@@ -95,7 +95,7 @@ export default function VehicleRegisterScreen({ route, navigation }: Props) {
       setPlateError('');
     } else {
       if (!validarPlaca(plate)) {
-        setPlateError('Placa no cumple formato oficial (ej. QRO-123-A o MO-1234-X)');
+        setPlateError('Placa no cumple formato oficial (auto QRO-123-A / MO-1234-X o moto H3A44S)');
       } else {
         setPlateError('');
       }
@@ -115,7 +115,7 @@ export default function VehicleRegisterScreen({ route, navigation }: Props) {
     }
 
     if (!plate.trim() || !validarPlaca(plate)) {
-      setPlateError('Placa no cumple formato oficial (ej. QRO-123-A o MO-1234-X)');
+      setPlateError('Placa no cumple formato oficial (auto QRO-123-A / MO-1234-X o moto H3A44S)');
       Alert.alert('Placa inválida', 'Corrige la placa antes de registrar.');
       return;
     }
@@ -185,7 +185,7 @@ export default function VehicleRegisterScreen({ route, navigation }: Props) {
         <Text style={styles.label}>Placas Oficiales *</Text>
         <TextInput
           style={[styles.input, plateError ? styles.inputError : null]}
-          placeholder="ej. QRO-123-A o MO-1234-X"
+          placeholder="ej. QRO-123-A, MO-1234-X o moto H3A44S"
           placeholderTextColor={Colors.textMuted}
           value={plate}
           onChangeText={(val) => {

@@ -21,7 +21,10 @@ export default function LoginScreen({ navigation }: any) {
   const [errorMessage, setErrorMessage] = useState('');
 
   const handleLogin = async () => {
-    if (!email.trim() || !password.trim()) {
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password;
+
+    if (!trimmedEmail || !trimmedPassword) {
       setErrorMessage('Por favor ingresa correo y contraseña.');
       return;
     }
@@ -30,7 +33,7 @@ export default function LoginScreen({ navigation }: any) {
     setErrorMessage('');
 
     try {
-      const user = await authService.login(email.trim(), password);
+      const user = await authService.login(trimmedEmail, trimmedPassword);
       await login(user);
     } catch (err) {
       setErrorMessage('Credenciales inválidas. Intenta de nuevo.');

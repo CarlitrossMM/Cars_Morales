@@ -10,4 +10,5 @@ import java.util.List;
 public interface VehicleEvidenceRepository extends JpaRepository<VehicleEvidence, Long> {
     void deleteByVehicleId(Long vehicleId);
     List<VehicleEvidence> findByVehicleId(Long vehicleId);
+    List<VehicleEvidence> findByVehicleIdOrderByUploadedAtDesc(Long vehicleId);
 }

@@ -1,9 +1,13 @@
 export interface PlacaResultado {
-  placa: string;          // Formato normalizado con guiones (ej. 'QRO-123-A')
-  clave: string;          // Solo caracteres alfanuméricos sin guiones (ej. 'QRO123A')
+  placa: string;          // Formato normalizado (ej. 'QRO-123-A', 'AB-1234-C', 'H3A44S')
+  clave: string;          // Solo caracteres alfanuméricos sin guiones (ej. 'QRO123A', 'H3A44S')
   sustituciones: number;  // 0, 1 o 2
-  formato: 'A' | 'B';
+  formato: 'A' | 'B' | 'MOTO';
 }
+
+export const REGEX_PLACA_AUTO_A = /^[A-Z]{3}-\d{3}-[A-Z]$/;
+export const REGEX_PLACA_AUTO_B = /^[A-Z]{2}-\d{4}-[A-Z]$/;
+export const REGEX_PLACA_MOTO = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6}$/;
 
 const MAP_TO_LETTER: Record<string, string> = {
   '0': 'O',
@@ -49,19 +53,23 @@ export function normalizarPlaca(texto: string): string | null {
     hint = 'B';
   }
 
-  // 2. Limpieza
+  // 2. Limpieza de espacios/guiones
   const clean = raw.replace(/[^A-Z0-9]/g, '');
+
+  // 2b. Placas de motocicleta (6 caracteres alfanuméricos combinando letras y dígitos)
+  if (clean.length === 6) {
+    return REGEX_PLACA_MOTO.test(clean) ? clean : null;
+  }
+
+  // 3. Placas de automóvil (7 caracteres)
   if (clean.length !== 7) {
     return null;
   }
 
-  // 3. Formatos a evaluar
   const formats: ('A' | 'B')[] = hint ? [hint] : ['A', 'B'];
-
   const results: { [key in 'A' | 'B']?: { sustituciones: number; formatted: string } } = {};
 
   for (const fmt of formats) {
-    // Clases: A = L L L D D D L; B = L L D D D D L
     const expectedClasses =
       fmt === 'A'
         ? ['L', 'L', 'L', 'D', 'D', 'D', 'L']
@@ -86,7 +94,6 @@ export function normalizarPlaca(texto: string): string | null {
           break;
         }
       } else {
-        // exp === 'D'
         if (isDigit(char)) {
           correctedChars.push(char);
         } else if (MAP_TO_DIGIT[char]) {
@@ -118,19 +125,32 @@ export function normalizarPlaca(texto: string): string | null {
     return results[validFormats[0]]!.formatted;
   }
 
-  // Ambos válidos (solo cuando no hubo pista)
   const sustA = results['A']!.sustituciones;
   const sustB = results['B']!.sustituciones;
 
   if (sustA < sustB) return results['A']!.formatted;
   if (sustB < sustA) return results['B']!.formatted;
 
-  // Empate en sustituciones -> ambiguo
   return null;
 }
 
 export function validarPlaca(texto: string): boolean {
-  return normalizarPlaca(texto) !== null;
+  if (!texto) return false;
+  const trimmed = texto.trim().toUpperCase();
+  if (REGEX_PLACA_AUTO_A.test(trimmed) || REGEX_PLACA_AUTO_B.test(trimmed)) {
+    return true;
+  }
+  const clean = trimmed.replace(/[^A-Z0-9]/g, '');
+  if (clean.length === 6) {
+    return REGEX_PLACA_MOTO.test(clean);
+  }
+  return normalizarPlaca(trimmed) !== null;
+}
+
+function detectFormat(normalized: string): 'A' | 'B' | 'MOTO' {
+  if (normalized.length === 6) return 'MOTO';
+  if (normalized.length === 9 && normalized[3] === '-' && normalized[7] === '-') return 'A';
+  return 'B';
 }
 
 export function extraerPlacaDeTextoOCR(bloques: string[]): PlacaResultado | null {
@@ -143,21 +163,18 @@ export function extraerPlacaDeTextoOCR(bloques: string[]): PlacaResultado | null
     const lineas = bloque.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
     for (const linea of lineas) {
-      // Candidato 1: La línea completa cruda (para aprovechar pista de layout)
       const resLinea = normalizarPlaca(linea);
       if (resLinea) {
         const clave = claveBusqueda(resLinea);
-        const fmt: 'A' | 'B' = resLinea.length === 9 && resLinea[3] === '-' && resLinea[7] === '-' ? 'A' : 'B';
-        // Calcular sustituciones comparando clave limpia con clave de línea
+        const fmt = detectFormat(resLinea);
         const cleanRaw = claveBusqueda(linea);
         let sust = 0;
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < clave.length; i++) {
           if (cleanRaw[i] !== clave[i]) sust++;
         }
         validResults.push({ placa: resLinea, clave, sustituciones: sust, formato: fmt });
       }
 
-      // Candidato 2: Ventana deslizante multi-token sobre la línea (2 a 3 tokens separados por espacio o guion)
       const rawTokens = linea.split(/[\s-]+/).filter(Boolean);
       for (let size = 1; size <= 3; size++) {
         for (let i = 0; i <= rawTokens.length - size; i++) {
@@ -166,10 +183,10 @@ export function extraerPlacaDeTextoOCR(bloques: string[]): PlacaResultado | null
           const res = normalizarPlaca(rawCandidate);
           if (res) {
             const clave = claveBusqueda(res);
-            const fmt: 'A' | 'B' = res.length === 9 && res[3] === '-' && res[7] === '-' ? 'A' : 'B';
+            const fmt = detectFormat(res);
             const cleanRaw = claveBusqueda(rawCandidate);
             let sust = 0;
-            for (let k = 0; k < 7; k++) {
+            for (let k = 0; k < clave.length; k++) {
               if (cleanRaw[k] !== clave[k]) sust++;
             }
             validResults.push({ placa: res, clave, sustituciones: sust, formato: fmt });
@@ -181,7 +198,6 @@ export function extraerPlacaDeTextoOCR(bloques: string[]): PlacaResultado | null
 
   if (validResults.length === 0) return null;
 
-  // Entre varios candidatos válidos, elegir el de menos sustituciones; empate -> null si difieren
   validResults.sort((a, b) => a.sustituciones - b.sustituciones);
   const best = validResults[0];
 

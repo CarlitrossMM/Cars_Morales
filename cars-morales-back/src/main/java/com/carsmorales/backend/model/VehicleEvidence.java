@@ -25,6 +25,12 @@ public class VehicleEvidence {
     @Column(nullable = false, length = 30)
     private String tipo; // "RECEPCION_DANOS", "REPARACION", "ENTREGA"
 
+    @Column(length = 500)
+    private String description;
+
+    @Column(name = "uploaded_by", length = 150)
+    private String uploadedBy;
+
     @Column(name = "image_data", columnDefinition = "bytea", nullable = false)
     private byte[] imageData;
 

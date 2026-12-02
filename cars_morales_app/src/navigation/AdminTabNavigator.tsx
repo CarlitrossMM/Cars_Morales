@@ -13,6 +13,7 @@ import EvidenceCaptureScreen from '../screens/EvidenceCaptureScreen';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import EmergencyAlertScreen from '../screens/EmergencyAlertScreen';
 import ScannerScreen from '../screens/shared/ScannerScreen';
+import AdminUsersScreen from '../screens/AdminUsersScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 const VehicleStack = createStackNavigator<VehicleStackParamList>();
@@ -80,6 +81,8 @@ export const AdminTabNavigator: React.FC = () => {
             iconName = focused ? 'car-sport' : 'car-sport-outline';
           } else if (route.name === 'ScannerTab') {
             iconName = focused ? 'scan' : 'scan-outline';
+          } else if (route.name === 'UsersTab') {
+            iconName = focused ? 'people' : 'people-outline';
           } else if (route.name === 'AlertsTab') {
             iconName = focused ? 'warning' : 'warning-outline';
           } else if (route.name === 'ProfileTab') {
@@ -127,6 +130,11 @@ export const AdminTabNavigator: React.FC = () => {
         name="ScannerTab"
         component={ScannerScreen}
         options={{ title: 'Scanner' }}
+      />
+      <Tab.Screen
+        name="UsersTab"
+        component={AdminUsersScreen}
+        options={{ title: 'Usuarios' }}
       />
       <Tab.Screen
         name="AlertsTab"

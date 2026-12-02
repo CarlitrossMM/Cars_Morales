@@ -4,11 +4,20 @@ import { useNavigate } from 'react-router-dom';
 
 const API_BASE_URL = 'https://cars-morales-backend.onrender.com/api';
 
+const isReadyStatus = (status) => status === 'Listo' || status === 'READY';
+const isPendingApprovalStatus = (status) => status === 'PENDING_ADMIN_APPROVAL';
+
+const formatStatusLabel = (status) => {
+  if (isReadyStatus(status)) return '¡Listo para entrega! 🚗✨';
+  if (isPendingApprovalStatus(status)) return 'En revisión final de calidad';
+  return status;
+};
+
 /* ───────────────────────── INLINE STYLE OBJECTS ───────────────────────── */
 const styles = {
   page: {
     color: '#e2e8f0',
-    padding: '1.5rem 1.5rem 4rem',
+    padding: '1.5rem 2rem 4rem',
     fontFamily: "'Inter', 'Outfit', system-ui, sans-serif"
   },
   header: {
@@ -54,7 +63,8 @@ const styles = {
   headerActions: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.75rem'
+    gap: '0.75rem',
+    flexWrap: 'wrap'
   },
   btnAction: {
     display: 'flex',
@@ -102,8 +112,6 @@ const styles = {
   sectionIcon: {
     color: '#fbbf24'
   },
-
-  /* ─── PIN CARD ─── */
   pinCard: {
     background: 'linear-gradient(135deg, rgba(15,23,42,1) 0%, rgba(30,41,59,0.8) 100%)',
     border: '2px solid #f59e0b',
@@ -182,8 +190,6 @@ const styles = {
     position: 'relative',
     zIndex: 1
   },
-
-  /* ─── Vehicle Cards ─── */
   vehiclesGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
@@ -224,17 +230,29 @@ const styles = {
     padding: '0.3rem 0.625rem',
     marginTop: '0.5rem'
   },
-  statusBadge: (status) => ({
-    padding: '0.4rem 0.75rem',
-    borderRadius: '0.75rem',
-    fontSize: '0.7rem',
-    fontWeight: 700,
-    border: '1px solid',
-    whiteSpace: 'nowrap',
-    background: status === 'Listo' ? 'rgba(16,185,129,0.1)' : status === 'Pintura' ? 'rgba(168,85,247,0.1)' : status === 'Hojalatería' ? 'rgba(59,130,246,0.1)' : 'rgba(245,158,11,0.1)',
-    borderColor: status === 'Listo' ? '#10b981' : status === 'Pintura' ? '#a855f7' : status === 'Hojalatería' ? '#3b82f6' : '#f59e0b',
-    color: status === 'Listo' ? '#34d399' : status === 'Pintura' ? '#c084fc' : status === 'Hojalatería' ? '#60a5fa' : '#fbbf24'
-  }),
+  statusBadge: (status) => {
+    const ready = isReadyStatus(status);
+    const pending = isPendingApprovalStatus(status);
+    return {
+      padding: '0.4rem 0.75rem',
+      borderRadius: '0.75rem',
+      fontSize: '0.7rem',
+      fontWeight: 700,
+      border: '1px solid',
+      whiteSpace: 'nowrap',
+      background: ready
+        ? 'rgba(16,185,129,0.1)'
+        : pending
+        ? 'rgba(59,130,246,0.12)'
+        : status === 'Pintura'
+        ? 'rgba(168,85,247,0.1)'
+        : status === 'Hojalatería'
+        ? 'rgba(59,130,246,0.1)'
+        : 'rgba(245,158,11,0.1)',
+      borderColor: ready ? '#10b981' : pending ? '#60a5fa' : status === 'Pintura' ? '#a855f7' : status === 'Hojalatería' ? '#3b82f6' : '#f59e0b',
+      color: ready ? '#34d399' : pending ? '#93c5fd' : status === 'Pintura' ? '#c084fc' : status === 'Hojalatería' ? '#60a5fa' : '#fbbf24'
+    };
+  },
   quoteSection: {
     background: '#020617',
     border: '1px solid #1e293b',
@@ -259,8 +277,27 @@ const styles = {
     margin: 0,
     whiteSpace: 'pre-line'
   },
-
-  /* ─── Table ─── */
+  evidenceGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))',
+    gap: '0.625rem',
+    marginTop: '0.5rem'
+  },
+  evidenceThumbBtn: {
+    padding: 0,
+    border: '1px solid #334155',
+    borderRadius: '0.625rem',
+    overflow: 'hidden',
+    background: '#020617',
+    cursor: 'pointer',
+    height: '76px'
+  },
+  evidenceThumbImg: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    display: 'block'
+  },
   tableCard: {
     background: '#0f172a',
     border: '1px solid #1e293b',
@@ -302,8 +339,6 @@ const styles = {
     borderColor: status === 'COMPLETADA' ? '#10b981' : status === 'CANCELADA' ? '#ef4444' : '#3b82f6',
     color: status === 'COMPLETADA' ? '#34d399' : status === 'CANCELADA' ? '#f87171' : '#60a5fa'
   }),
-
-  /* ─── Empty States ─── */
   emptyState: {
     background: 'rgba(15,23,42,0.6)',
     border: '1px dashed #1e293b',
@@ -326,17 +361,37 @@ const styles = {
     fontSize: '0.75rem',
     color: '#475569',
     margin: 0
+  },
+  modalOverlay: {
+    position: 'fixed',
+    inset: 0,
+    background: 'rgba(2,6,23,0.9)',
+    backdropFilter: 'blur(8px)',
+    zIndex: 9999,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '1.5rem'
+  },
+  modalCard: {
+    background: '#0f172a',
+    border: '1px solid #334155',
+    borderRadius: '1.25rem',
+    padding: '1.5rem',
+    maxWidth: '46rem',
+    width: '100%'
   }
 };
 
-/* ───────────────────────── COMPONENT ───────────────────────── */
 export default function ClientDashboardPage() {
   const { user, login, logout } = useAuth();
   const navigate = useNavigate();
 
   const [vehicles, setVehicles] = useState([]);
+  const [evidencesByVehicle, setEvidencesByVehicle] = useState({});
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [previewEvidence, setPreviewEvidence] = useState(null);
 
   useEffect(() => {
     if (!user) {
@@ -355,7 +410,22 @@ export default function ClientDashboardPage() {
         fetch(`${API_BASE_URL}/auth/users`)
       ]);
 
-      if (resVeh.ok) setVehicles(await resVeh.json());
+      if (resVeh.ok) {
+        const vehList = await resVeh.json();
+        setVehicles(vehList);
+        const evPairs = await Promise.all(
+          vehList.map(async (v) => {
+            try {
+              const r = await fetch(`${API_BASE_URL}/vehicles/${v.id}/evidences`);
+              if (r.ok) return [v.id, await r.json()];
+            } catch {
+              // ignore individual photo fetch failure
+            }
+            return [v.id, []];
+          })
+        );
+        setEvidencesByVehicle(Object.fromEntries(evPairs));
+      }
       if (resApp.ok) setAppointments(await resApp.json());
       if (resUsers.ok) {
         const allUsers = await resUsers.json();
@@ -378,7 +448,6 @@ export default function ClientDashboardPage() {
 
   return (
     <div style={styles.page}>
-      {/* ─── Header ─── */}
       <header style={styles.header}>
         <div style={styles.headerLeft}>
           <div style={styles.headerIcon}>🚗</div>
@@ -386,7 +455,7 @@ export default function ClientDashboardPage() {
             <h1 style={styles.headerTitle}>
               Bienvenido, <span style={{ color: '#fbbf24' }}>{user?.name}</span>
             </h1>
-            <p style={styles.headerSub}>Panel del Cliente • Seguimiento de Reparación y Cotizaciones</p>
+            <p style={styles.headerSub}>Panel del Cliente • Seguimiento de Reparación, Evidencias y Cotizaciones</p>
           </div>
         </div>
 
@@ -400,10 +469,7 @@ export default function ClientDashboardPage() {
         </div>
       </header>
 
-      {/* ─── Main ─── */}
       <main style={styles.main}>
-
-        {/* ═══ CARD: Vincula tu Smartwatch (PIN) ═══ */}
         {user?.wearablePin && (
           <section>
             <div style={styles.pinCard}>
@@ -421,13 +487,12 @@ export default function ClientDashboardPage() {
               </div>
 
               <p style={styles.pinInstruction}>
-                Ingresa este código en tu reloj para recibir alertas instantáneas cuando tu vehículo esté listo para recoger.
+                Ingresa este código en tu reloj para recibir alertas instantáneas cuando tu vehículo esté validado y listo para recoger.
               </p>
             </div>
           </section>
         )}
-        
-        {/* ═══ Mis Vehículos ═══ */}
+
         <section>
           <h2 style={styles.sectionTitle}>
             <span style={styles.sectionIcon}>🔧</span>
@@ -447,44 +512,84 @@ export default function ClientDashboardPage() {
             </div>
           ) : (
             <div style={styles.vehiclesGrid}>
-              {vehicles.map((v) => (
-                <div
-                  key={v.id}
-                  style={styles.vehicleCard}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#fbbf24';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = '#1e293b';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  <div style={styles.cardTop}>
-                    <div>
-                      <h3 style={styles.modelName}>{v.model}</h3>
-                      <span style={styles.plateBadge}>Placa: {v.plate}</span>
+              {vehicles.map((v) => {
+                const photos = evidencesByVehicle[v.id] || [];
+                return (
+                  <div
+                    key={v.id}
+                    style={styles.vehicleCard}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = '#fbbf24';
+                      e.currentTarget.style.transform = 'translateY(-2px)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = '#1e293b';
+                      e.currentTarget.style.transform = 'translateY(0)';
+                    }}
+                  >
+                    <div style={styles.cardTop}>
+                      <div>
+                        <h3 style={styles.modelName}>{v.model}</h3>
+                        <span style={styles.plateBadge}>Placa: {v.plate}</span>
+                      </div>
+                      <span style={styles.statusBadge(v.repairStatus)}>
+                        {formatStatusLabel(v.repairStatus)}
+                      </span>
                     </div>
-                    <span style={styles.statusBadge(v.repairStatus)}>
-                      {v.repairStatus === 'Listo' ? '¡Listo! 🚗✨' : v.repairStatus}
-                    </span>
-                  </div>
 
-                  <div style={styles.quoteSection}>
-                    <div style={styles.quoteTitle}>
-                      <span>📋</span> Detalles de Cotización
+                    <div style={styles.quoteSection}>
+                      <div style={styles.quoteTitle}>
+                        <span>📋</span> Detalles de Cotización
+                      </div>
+                      <p style={styles.quoteText}>
+                        {v.quoteDetails || 'El mecánico asignado está elaborando el diagnóstico y cotización del servicio.'}
+                      </p>
                     </div>
-                    <p style={styles.quoteText}>
-                      {v.quoteDetails || 'El mecánico asignado está elaborando el diagnóstico y cotización del servicio.'}
-                    </p>
+
+                    {v.repairNotes && (
+                      <div style={styles.quoteSection}>
+                        <div style={styles.quoteTitle}>
+                          <span>🛠️</span> Notas del Mecánico
+                        </div>
+                        <p style={styles.quoteText}>{v.repairNotes}</p>
+                      </div>
+                    )}
+
+                    <div style={styles.quoteSection}>
+                      <div style={styles.quoteTitle}>
+                        <span>📸</span> Evidencias Fotográficas ({photos.length})
+                      </div>
+                      {photos.length === 0 ? (
+                        <p style={{ ...styles.quoteText, color: '#64748b', fontStyle: 'italic' }}>
+                          Aún no hay fotografías adjuntas de este servicio.
+                        </p>
+                      ) : (
+                        <div style={styles.evidenceGrid}>
+                          {photos.map((ev) => (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              style={styles.evidenceThumbBtn}
+                              onClick={() => setPreviewEvidence({ ...ev, vehicleModel: v.model, vehiclePlate: v.plate })}
+                              title={ev.description || ev.tipo}
+                            >
+                              <img
+                                src={`${API_BASE_URL}/evidence/${ev.id}/image`}
+                                alt={ev.description || ev.tipo}
+                                style={styles.evidenceThumbImg}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
 
-        {/* ═══ Mis Citas ═══ */}
         <section>
           <h2 style={styles.sectionTitle}>
             <span style={styles.sectionIcon}>📅</span>
@@ -538,6 +643,35 @@ export default function ClientDashboardPage() {
           )}
         </section>
       </main>
+
+      {previewEvidence && (
+        <div style={styles.modalOverlay} onClick={() => setPreviewEvidence(null)}>
+          <div style={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <div>
+                <h3 style={{ margin: 0, color: '#f8fafc', fontSize: '1.05rem' }}>
+                  {previewEvidence.vehicleModel} ({previewEvidence.vehiclePlate})
+                </h3>
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
+                  {previewEvidence.tipo} • {previewEvidence.description || 'Evidencia de servicio'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewEvidence(null)}
+                style={{ ...styles.btnAction, padding: '0.4rem 0.75rem' }}
+              >
+                Cerrar ✕
+              </button>
+            </div>
+            <img
+              src={`${API_BASE_URL}/evidence/${previewEvidence.id}/image`}
+              alt="Evidencia del vehículo"
+              style={{ width: '100%', maxHeight: '65vh', objectFit: 'contain', borderRadius: '0.75rem', background: '#020617' }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

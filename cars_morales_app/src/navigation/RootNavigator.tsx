@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { AuthNavigator } from './AuthNavigator';
 import { AdminTabNavigator } from './AdminTabNavigator';
 import { ClientTabNavigator } from './ClientTabNavigator';
+import { MechanicStackNavigator } from './MechanicStackNavigator';
 import { Colors, Images, Spacing } from '../theme';
 import { navigationRef } from './navigationRef';
 import { useRegisterPushToken } from '../hooks/useRegisterPushToken';
@@ -32,6 +33,8 @@ export const RootNavigator: React.FC = () => {
         <AuthNavigator />
       ) : user.role === 'ADMIN' ? (
         <AdminTabNavigator />
+      ) : user.role === 'MECHANIC' ? (
+        <MechanicStackNavigator />
       ) : (
         <ClientTabNavigator />
       )}

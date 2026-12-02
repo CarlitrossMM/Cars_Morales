@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface EmergencyRepository extends JpaRepository<Emergency, Long> {
     List<Emergency> findAllByOrderByTimestampDesc();
+    List<Emergency> findByUserId(Long userId);
 }
