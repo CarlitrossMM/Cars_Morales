@@ -2,7 +2,7 @@ export interface PlacaResultado {
   placa: string;          // Formato normalizado (ej. 'QRO-123-A', 'AB-1234-C', 'H3A44S')
   clave: string;          // Solo caracteres alfanuméricos sin guiones (ej. 'QRO123A', 'H3A44S')
   sustituciones: number;  // 0, 1 o 2
-  formato: 'A' | 'B' | 'MOTO';
+  formato: 'A' | 'B' | 'MOTO' | 'KNOWN';
 }
 
 export const REGEX_PLACA_AUTO_A = /^[A-Z]{3}-\d{3}-[A-Z]$/;
@@ -42,8 +42,8 @@ export function normalizarPlaca(texto: string): string | null {
   if (!texto) return null;
   const raw = texto.toUpperCase().trim();
 
-  // 1. Pista de layout por delimitadores [\s-]+
-  const tokens = raw.split(/[\s-]+/).filter(Boolean);
+  // 1. Pista de layout por delimitadores
+  const tokens = raw.split(/[^A-Z0-9]+/).filter(Boolean);
   const lengths = tokens.map((t) => t.length);
 
   let hint: 'A' | 'B' | null = null;
@@ -53,7 +53,7 @@ export function normalizarPlaca(texto: string): string | null {
     hint = 'B';
   }
 
-  // 2. Limpieza de espacios/guiones
+  // 2. Limpieza de espacios/guiones/símbolos
   const clean = raw.replace(/[^A-Z0-9]/g, '');
 
   // 2b. Placas de motocicleta (6 caracteres alfanuméricos combinando letras y dígitos)
@@ -153,44 +153,96 @@ function detectFormat(normalized: string): 'A' | 'B' | 'MOTO' {
   return 'B';
 }
 
-export function extraerPlacaDeTextoOCR(bloques: string[]): PlacaResultado | null {
+function countSubstitutions(rawCandidate: string, clave: string): number {
+  const cleanRaw = claveBusqueda(rawCandidate);
+  if (cleanRaw.length !== clave.length) return 99;
+  let sust = 0;
+  for (let i = 0; i < clave.length; i++) {
+    if (cleanRaw[i] !== clave[i]) sust++;
+  }
+  return sust;
+}
+
+/**
+ * Extrae el mejor candidato de placa a partir de bloques OCR.
+ * Soporta:
+ * - Placas de auto (XXX-111-X, XX-1111-X) con o sin delimitadores
+ * - Placas de moto de 6 caracteres (H3A44S, 15TUC9) incluso partidas en 2 líneas apiladas
+ * - Coincidencia directa contra placas registradas en el taller (knownPlatesByKey)
+ */
+export function extraerPlacaDeTextoOCR(
+  bloques: string[],
+  knownPlatesByKey?: Map<string, string>
+): PlacaResultado | null {
   if (!bloques || !bloques.length) return null;
 
   const validResults: PlacaResultado[] = [];
+  const seenPlacas = new Set<string>();
+
+  const pushCandidate = (candidateText: string) => {
+    const cleanKey = claveBusqueda(candidateText);
+    if (!cleanKey) return;
+
+    // 1. Coincidencia exacta contra vehículos reales del taller (soporta placas especiales ej. UML-1213, MCD-123)
+    if (knownPlatesByKey && knownPlatesByKey.has(cleanKey)) {
+      const realPlate = knownPlatesByKey.get(cleanKey)!;
+      if (!seenPlacas.has(realPlate)) {
+        seenPlacas.add(realPlate);
+        validResults.push({
+          placa: realPlate,
+          clave: cleanKey,
+          sustituciones: 0,
+          formato: 'KNOWN',
+        });
+      }
+    }
+
+    // 2. Normalización estándar (Auto A/B y Moto 6 chars)
+    const res = normalizarPlaca(candidateText);
+    if (res) {
+      const clave = claveBusqueda(res);
+      const sust = countSubstitutions(candidateText, clave);
+      const fmt = knownPlatesByKey?.has(clave) ? 'KNOWN' : detectFormat(res);
+      const finalPlate = knownPlatesByKey?.get(clave) || res;
+
+      if (!seenPlacas.has(finalPlate)) {
+        seenPlacas.add(finalPlate);
+        validResults.push({
+          placa: finalPlate,
+          clave,
+          sustituciones: sust,
+          formato: fmt,
+        });
+      }
+    }
+  };
 
   for (const bloque of bloques) {
     if (!bloque) continue;
-    const lineas = bloque.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lineas = bloque
+      .toUpperCase()
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
 
-    for (const linea of lineas) {
-      const resLinea = normalizarPlaca(linea);
-      if (resLinea) {
-        const clave = claveBusqueda(resLinea);
-        const fmt = detectFormat(resLinea);
-        const cleanRaw = claveBusqueda(linea);
-        let sust = 0;
-        for (let i = 0; i < clave.length; i++) {
-          if (cleanRaw[i] !== clave[i]) sust++;
+    for (let idx = 0; idx < lineas.length; idx++) {
+      const linea = lineas[idx];
+      pushCandidate(linea);
+
+      // Combinar líneas adyacentes cortas (típico en placas de motocicleta en 2 filas: H3A / 44S)
+      if (idx + 1 < lineas.length) {
+        const combined = `${linea}-${lineas[idx + 1]}`;
+        if (claveBusqueda(combined).length <= 8) {
+          pushCandidate(combined);
         }
-        validResults.push({ placa: resLinea, clave, sustituciones: sust, formato: fmt });
       }
 
-      const rawTokens = linea.split(/[\s-]+/).filter(Boolean);
+      // Ventana deslizante de 1 a 3 tokens alfanuméricos dentro de la línea
+      const rawTokens = linea.split(/[^A-Z0-9]+/).filter(Boolean);
       for (let size = 1; size <= 3; size++) {
         for (let i = 0; i <= rawTokens.length - size; i++) {
-          const slice = rawTokens.slice(i, i + size);
-          const rawCandidate = slice.join('-');
-          const res = normalizarPlaca(rawCandidate);
-          if (res) {
-            const clave = claveBusqueda(res);
-            const fmt = detectFormat(res);
-            const cleanRaw = claveBusqueda(rawCandidate);
-            let sust = 0;
-            for (let k = 0; k < clave.length; k++) {
-              if (cleanRaw[k] !== clave[k]) sust++;
-            }
-            validResults.push({ placa: res, clave, sustituciones: sust, formato: fmt });
-          }
+          const rawCandidate = rawTokens.slice(i, i + size).join('-');
+          pushCandidate(rawCandidate);
         }
       }
     }
@@ -198,15 +250,18 @@ export function extraerPlacaDeTextoOCR(bloques: string[]): PlacaResultado | null
 
   if (validResults.length === 0) return null;
 
-  validResults.sort((a, b) => a.sustituciones - b.sustituciones);
-  const best = validResults[0];
+  // Prioridad: 1) Coincidencia exacta en taller (KNOWN), 2) Menos sustituciones OCR, 3) Auto 7-char antes que moto 6-char
+  validResults.sort((a, b) => {
+    const aKnown = a.formato === 'KNOWN' ? 0 : 1;
+    const bKnown = b.formato === 'KNOWN' ? 0 : 1;
+    if (aKnown !== bKnown) return aKnown - bKnown;
 
-  const tieBest = validResults.filter(
-    (r) => r.sustituciones === best.sustituciones && r.placa !== best.placa
-  );
-  if (tieBest.length > 0) {
-    return null;
-  }
+    if (a.sustituciones !== b.sustituciones) return a.sustituciones - b.sustituciones;
 
-  return best;
+    const aLen = a.clave.length === 7 ? 0 : 1;
+    const bLen = b.clave.length === 7 ? 0 : 1;
+    return aLen - bLen;
+  });
+
+  return validResults[0];
 }

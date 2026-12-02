@@ -19,11 +19,14 @@ import { Ionicons } from '@expo/vector-icons';
 import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { Colors, FontSize, Fonts, Radius, Spacing, Shadows } from '../../theme';
 import {
-  extraerPlacaDeTextoOCR,
   validarPlaca,
   normalizarPlaca,
   claveBusqueda,
 } from '../../utils/validarPlaca';
+import {
+  selectOptimalCameraPictureSize,
+  recognizePlateFromImageUri,
+} from '../../utils/scannerCamera';
 import { borrarArchivoTemporal } from '../../utils/borrarArchivoTemporal';
 import { getCachedVehicles, fetchVehiclesFromApi } from '../../services/vehicleService';
 import { Vehicle } from '../../types/vehicle';
@@ -49,8 +52,10 @@ export default function ScannerScreen({ navigation }: Props) {
   // Estados de control del hardware
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [isCameraReady, setIsCameraReady] = useState(false);
+  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
   const [confirmedPlate, setConfirmedPlate] = useState<string | null>(null);
   const [isConfirmedActive, setIsConfirmedActive] = useState(false);
+  const knownPlatesMapRef = useRef<Map<string, string>>(new Map());
 
   // Panel inferior y modal de confirmación
   const [detectedInput, setDetectedInput] = useState('');
@@ -129,6 +134,29 @@ export default function ScannerScreen({ navigation }: Props) {
     };
   }, []);
 
+  // Pre-cargar placas registradas en taller para reconocimiento instantáneo
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const populate = (list: Vehicle[]) => {
+        const map = new Map<string, string>();
+        for (const v of list) {
+          if (v.plate) map.set(claveBusqueda(v.plate), v.plate);
+        }
+        knownPlatesMapRef.current = map;
+      };
+      const cached = await getCachedVehicles();
+      if (active && cached) populate(cached);
+      try {
+        const fresh = await fetchVehiclesFromApi();
+        if (active && fresh) populate(fresh);
+      } catch {
+        // continuar con caché
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
   // Solicitar permisos de cámara
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain) {
@@ -136,7 +164,7 @@ export default function ScannerScreen({ navigation }: Props) {
     }
   }, [permission, requestPermission]);
 
-  // Proceso secuencial de OCR continuo
+  // Proceso secuencial de OCR continuo optimizado
   const processFrame = useCallback(async () => {
     const currentToken = scanTokenRef.current;
 
@@ -153,18 +181,15 @@ export default function ScannerScreen({ navigation }: Props) {
     isScanningRef.current = true;
     const startCycle = Date.now();
     let snapshotUri: string | null = null;
-    let nextDelay = 100; // delay por defecto
+    let nextDelay = 120;
 
     try {
-      // 1. Snapshot rápido con CameraView (animateShutter false para evitar destellos blancos)
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.35,
-        skipProcessing: true,
+        quality: 0.45,
         shutterSound: false,
         exif: false,
       });
 
-      // Verificación de token tras await
       if (currentToken !== scanTokenRef.current || unmountedRef.current) {
         if (photo?.uri) await borrarArchivoTemporal(photo.uri);
         return;
@@ -175,34 +200,22 @@ export default function ScannerScreen({ navigation }: Props) {
       }
       snapshotUri = photo.uri;
 
-      // 2. Reconocimiento ML Kit Text Recognition
-      let ocrResult;
-      try {
-        ocrResult = await TextRecognition.recognize(snapshotUri);
-      } catch (err: any) {
-        const errMsg = String(err?.message || err);
-        if (
-          errMsg.includes('not seem to be linked') ||
-          errMsg.includes('null') ||
-          errMsg.includes('TextRecognition')
-        ) {
-          setNativeModuleError('Módulo OCR no incluido en esta compilación: reconstruye el APK');
-          return;
-        }
-        setDebugStats((prev) => ({ ...prev, errorsCount: prev.errorsCount + 1 }));
-        nextDelay = 1500;
+      const { rawText, extracted, nativeUnavailable } = await recognizePlateFromImageUri(
+        snapshotUri,
+        knownPlatesMapRef.current
+      );
+
+      if (nativeUnavailable) {
+        setNativeModuleError('Módulo OCR no incluido en esta compilación: reconstruye el APK');
         return;
       }
 
-      // Verificación de token tras await
       if (currentToken !== scanTokenRef.current || unmountedRef.current) {
         return;
       }
 
       const cycleMs = Date.now() - startCycle;
-      const rawText = ocrResult?.text || '';
 
-      // Actualizar debug info
       setDebugStats((prev) => ({
         ...prev,
         rawText: rawText.replace(/\n/g, ' | ').slice(0, 80),
@@ -210,68 +223,67 @@ export default function ScannerScreen({ navigation }: Props) {
         totalFrames: prev.totalFrames + 1,
       }));
 
-      // 3. Filtrar bloques / líneas
-      const textBlocks = ocrResult?.blocks?.map((b) => b.text) || [];
-
-      if (!textBlocks || textBlocks.length === 0 || !rawText.trim()) {
-        // Reducir flashes: sin bloques de texto -> esperar 1500 ms
-        nextDelay = 1500;
+      if (!rawText.trim()) {
+        nextDelay = 350;
       } else {
-        const extracted = extraerPlacaDeTextoOCR(textBlocks);
-
         if (extracted && extracted.placa) {
-          nextDelay = 150; // Continuar rápido para acumular las 3 lecturas
+          setDetectedInput(extracted.placa);
+          const isKnown = knownPlatesMapRef.current.has(extracted.clave);
+
+          if (isKnown) {
+            Vibration.vibrate(80);
+            scanTokenRef.current += 1;
+            setTorchEnabled(false);
+            setConfirmedPlate(extracted.placa);
+            setIsConfirmedActive(true);
+            bufferRef.current = { placa: '', count: 0, lastTimestamp: 0 };
+            setTimeout(() => {
+              if (!unmountedRef.current) setIsConfirmedActive(false);
+            }, 900);
+            return;
+          }
+
+          nextDelay = 80;
           const now = Date.now();
           const currentBuffer = bufferRef.current;
-
-          // Comprobar expiración (> 5s)
-          const isExpired = now - currentBuffer.lastTimestamp > 5000;
+          const isExpired = now - currentBuffer.lastTimestamp > 4000;
 
           if (currentBuffer.placa === extracted.placa && !isExpired) {
             currentBuffer.count += 1;
             currentBuffer.lastTimestamp = now;
           } else {
-            // Lectura distinta o expirada -> reinicia en 1
             currentBuffer.placa = extracted.placa;
             currentBuffer.count = 1;
             currentBuffer.lastTimestamp = now;
           }
 
-          // Si alcanza 3 lecturas idénticas consecutivas
-          if (currentBuffer.count >= 3) {
-            Vibration.vibrate(100);
-            scanTokenRef.current += 1; // DETIENE el bucle de inmediato
+          if (currentBuffer.count >= 2) {
+            Vibration.vibrate(80);
+            scanTokenRef.current += 1;
             setTorchEnabled(false);
             setConfirmedPlate(extracted.placa);
-            setDetectedInput(extracted.placa);
             setIsConfirmedActive(true);
-
-            // Reset búfer
             bufferRef.current = { placa: '', count: 0, lastTimestamp: 0 };
-
             setTimeout(() => {
               if (!unmountedRef.current) {
                 setIsConfirmedActive(false);
               }
-            }, 1200);
+            }, 900);
             return;
           }
         } else {
-          // Hay texto pero no es placa válida -> esperar 1000 ms
-          nextDelay = 1000;
+          nextDelay = 250;
         }
       }
     } catch (error) {
       setDebugStats((prev) => ({ ...prev, errorsCount: prev.errorsCount + 1 }));
-      nextDelay = 1500;
+      nextDelay = 450;
     } finally {
-      // 4. Purga inmediata del archivo temporal
       if (snapshotUri) {
         await borrarArchivoTemporal(snapshotUri);
       }
       isScanningRef.current = false;
 
-      // Programar siguiente ciclo respetando el token y delay adaptativo
       if (
         currentToken === scanTokenRef.current &&
         !unmountedRef.current
@@ -419,9 +431,15 @@ export default function ScannerScreen({ navigation }: Props) {
           <CameraView
             style={StyleSheet.absoluteFill}
             ref={cameraRef}
+            autofocus="on"
+            pictureSize={pictureSize}
             enableTorch={torchEnabled}
             animateShutter={false}
-            onCameraReady={() => setIsCameraReady(true)}
+            onCameraReady={async () => {
+              const optimal = await selectOptimalCameraPictureSize(cameraRef.current);
+              if (optimal) setPictureSize(optimal);
+              setIsCameraReady(true);
+            }}
           />
         ) : (
           <View style={[StyleSheet.absoluteFill, styles.inactiveCameraPlaceholder]}>

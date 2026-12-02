@@ -221,24 +221,24 @@ public class VehicleService {
             return; // Regla estricta: jamás notificar al cliente durante PENDING_ADMIN_APPROVAL
         }
 
+        if (RepairStatus.isReadyStatus(canonicalStatus)) {
+            Long rtdbUserId = vehicle.getUser() != null ? vehicle.getUser().getId() : null;
+            try {
+                logger.info("Vehicle status '{}' approved (userId={}). Writing wearable notification to Firebase RTDB...", canonicalStatus, rtdbUserId);
+                firebaseService.writeWearableNotification(rtdbUserId, vehicle);
+            } catch (Exception e) {
+                logger.error("Error escribiendo notificación wearable en Firebase RTDB para usuario {}: {}", rtdbUserId, e.getMessage(), e);
+            }
+        }
+
         if (vehicle.getUser() == null) {
-            logger.info("Vehicle status changed to '{}' but skipped client notifications because no web User is linked.", canonicalStatus);
+            logger.info("Vehicle status changed to '{}' without linked web User (skipping FCM push).", canonicalStatus);
             return;
         }
 
-        Long userId = vehicle.getUser().getId();
         String targetToken = vehicle.getUser().getFcmToken();
         if (targetToken == null || targetToken.trim().isEmpty()) {
             targetToken = vehicle.getFcmToken();
-        }
-
-        if (RepairStatus.isReadyStatus(canonicalStatus)) {
-            try {
-                logger.info("Vehicle status '{}' approved with linked User ID {}. Writing to Firebase RTDB...", canonicalStatus, userId);
-                firebaseService.writeWearableNotification(userId, vehicle);
-            } catch (Exception e) {
-                logger.error("Error escribiendo notificación wearable en Firebase RTDB para usuario {}: {}", userId, e.getMessage(), e);
-            }
         }
 
         try {

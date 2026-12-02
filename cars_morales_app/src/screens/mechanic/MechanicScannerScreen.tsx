@@ -18,15 +18,17 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
-import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { MechanicStackParamList } from '../../navigation/types';
 import { Colors, FontSize, Fonts, Radius, Spacing, Shadows } from '../../theme';
 import {
-  extraerPlacaDeTextoOCR,
   validarPlaca,
   normalizarPlaca,
   claveBusqueda,
 } from '../../utils/validarPlaca';
+import {
+  selectOptimalCameraPictureSize,
+  recognizePlateFromImageUri,
+} from '../../utils/scannerCamera';
 import { borrarArchivoTemporal } from '../../utils/borrarArchivoTemporal';
 import { getCachedVehicles, fetchVehiclesFromApi } from '../../services/vehicleService';
 import { Vehicle } from '../../types/vehicle';
@@ -51,10 +53,16 @@ export default function MechanicScannerScreen({ navigation }: Props) {
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [isCameraReady, setIsCameraReady] = useState(false);
+  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
   const [confirmedPlate, setConfirmedPlate] = useState<string | null>(null);
   const [detectedInput, setDetectedInput] = useState('');
+  const [liveHint, setLiveHint] = useState('Apunta a la placa...');
   const [isSearching, setIsSearching] = useState(false);
   const [nativeModuleError, setNativeModuleError] = useState<string | null>(null);
+
+  // Caché en memoria RAM para búsqueda en <5ms durante OCR continuo
+  const vehiclesRef = useRef<Vehicle[]>([]);
+  const knownPlatesMapRef = useRef<Map<string, string>>(new Map());
 
   const bufferRef = useRef<BufferEntry>({ placa: '', count: 0, lastTimestamp: 0 });
   const scanTokenRef = useRef(0);
@@ -62,11 +70,44 @@ export default function MechanicScannerScreen({ navigation }: Props) {
   const unmountedRef = useRef(false);
   const nextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isCameraMounted =
+  const isCameraActive =
     isFocused &&
     appActive &&
     confirmedPlate === null &&
     !nativeModuleError;
+
+  const updateVehiclesCache = useCallback((list: Vehicle[]) => {
+    vehiclesRef.current = list;
+    const map = new Map<string, string>();
+    for (const v of list) {
+      if (v.plate) {
+        map.set(claveBusqueda(v.plate), v.plate);
+      }
+    }
+    knownPlatesMapRef.current = map;
+  }, []);
+
+  // Pre-cargar vehículos al entrar para que el escáner haga match instantáneo sin latencia de red
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const cached = await getCachedVehicles();
+      if (active && cached && cached.length > 0) {
+        updateVehiclesCache(cached);
+      }
+      try {
+        const fresh = await fetchVehiclesFromApi();
+        if (active && fresh) {
+          updateVehiclesCache(fresh);
+        }
+      } catch {
+        // continuar con caché
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [updateVehiclesCache]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
@@ -77,16 +118,15 @@ export default function MechanicScannerScreen({ navigation }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!isCameraMounted) {
+    if (!isCameraActive) {
       scanTokenRef.current += 1;
       if (nextTimerRef.current) {
         clearTimeout(nextTimerRef.current);
         nextTimerRef.current = null;
       }
-      setIsCameraReady(false);
       setTorchEnabled(false);
     }
-  }, [isCameraMounted]);
+  }, [isCameraActive]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -103,125 +143,145 @@ export default function MechanicScannerScreen({ navigation }: Props) {
     }
   }, [permission, requestPermission]);
 
-  const lookupAndNavigate = useCallback(async (rawPlate: string) => {
-    if (!validarPlaca(rawPlate)) {
-      Alert.alert(
-        'Formato inválido',
-        'Ingresa o escanea una placa válida de auto (XXX-111-X, XX-1111-X) o motocicleta (6 caracteres alfanuméricos, ej. H3A44S).'
-      );
-      return;
-    }
+  const resumeScanning = useCallback(() => {
+    bufferRef.current = { placa: '', count: 0, lastTimestamp: 0 };
+    setConfirmedPlate(null);
+    setLiveHint('Apunta a la placa...');
+    scanTokenRef.current += 1;
+  }, []);
 
-    const normalized = normalizarPlaca(rawPlate) || rawPlate.trim().toUpperCase();
-    const key = claveBusqueda(normalized);
-    setIsSearching(true);
+  const lookupAndNavigate = useCallback(
+    async (rawPlate: string) => {
+      const key = claveBusqueda(rawPlate);
+      const isKnown = knownPlatesMapRef.current.has(key);
 
-    try {
-      let cached = await getCachedVehicles();
-      let found: Vehicle | undefined = cached?.find((v) => claveBusqueda(v.plate) === key);
-
-      if (!found) {
-        try {
-          const freshList = await fetchVehiclesFromApi();
-          found = freshList.find((v) => claveBusqueda(v.plate) === key);
-        } catch {
-          // Si no hay red y no está en caché
-        }
-      }
-
-      if (found) {
-        setConfirmedPlate(null);
-        setDetectedInput('');
-        navigation.navigate('MechanicVehicleDetail', {
-          vehicleId: found.id,
-          vehicle: found,
-          detectedPlate: normalized,
-        });
-      } else {
+      if (!isKnown && !validarPlaca(rawPlate)) {
         Alert.alert(
-          'Vehículo no encontrado',
-          `La placa ${normalized} no está registrada en el taller. Pide al Administrador darla de alta o verifica los caracteres.`,
-          [
-            {
-              text: 'Reintentar escaneo',
-              onPress: () => {
-                setConfirmedPlate(null);
-                scanTokenRef.current += 1;
-                setIsCameraReady(false);
-              },
-            },
-          ]
+          'Formato inválido',
+          'Ingresa o escanea una placa válida de auto (XXX-111-X, XX-1111-X) o motocicleta (6 caracteres alfanuméricos, ej. H3A44S).'
         );
-      }
-    } finally {
-      setIsSearching(false);
-    }
-  }, [navigation]);
-
-  const processFrame = useCallback(async () => {
-    const currentToken = scanTokenRef.current;
-
-    if (
-      !isCameraMounted ||
-      !isCameraReady ||
-      !cameraRef.current ||
-      isScanningRef.current ||
-      unmountedRef.current
-    ) {
-      return;
-    }
-
-    isScanningRef.current = true;
-    let snapshotUri: string | null = null;
-    let nextDelay = 150;
-
-    try {
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.35,
-        skipProcessing: true,
-        shutterSound: false,
-        exif: false,
-      });
-
-      if (currentToken !== scanTokenRef.current || unmountedRef.current) {
-        if (photo?.uri) await borrarArchivoTemporal(photo.uri);
         return;
       }
 
-      if (!photo || !photo.uri) return;
-      snapshotUri = photo.uri;
+      const normalized =
+        knownPlatesMapRef.current.get(key) ||
+        normalizarPlaca(rawPlate) ||
+        rawPlate.trim().toUpperCase();
 
-      let ocrResult;
+      setIsSearching(true);
       try {
-        ocrResult = await TextRecognition.recognize(snapshotUri);
-      } catch (err: any) {
-        const errMsg = String(err?.message || err);
-        if (
-          errMsg.includes('not seem to be linked') ||
-          errMsg.includes('null') ||
-          errMsg.includes('TextRecognition')
-        ) {
+        let found = vehiclesRef.current.find((v) => claveBusqueda(v.plate) === key);
+
+        if (!found) {
+          const cached = await getCachedVehicles();
+          if (cached) {
+            updateVehiclesCache(cached);
+            found = cached.find((v) => claveBusqueda(v.plate) === key);
+          }
+        }
+
+        if (!found) {
+          try {
+            const freshList = await fetchVehiclesFromApi();
+            updateVehiclesCache(freshList);
+            found = freshList.find((v) => claveBusqueda(v.plate) === key);
+          } catch {
+            // offline
+          }
+        }
+
+        if (found) {
+          setConfirmedPlate(null);
+          setDetectedInput('');
+          navigation.navigate('MechanicVehicleDetail', {
+            vehicleId: found.id,
+            vehicle: found,
+            detectedPlate: found.plate,
+          });
+        } else {
+          Alert.alert(
+            'Vehículo no encontrado',
+            `La placa ${normalized} no está registrada en el taller.`,
+            [{ text: 'Reintentar escaneo', onPress: resumeScanning }]
+          );
+        }
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [navigation, resumeScanning, updateVehiclesCache]
+  );
+
+  const runSingleCapturePass = useCallback(
+    async (forceImmediate = false) => {
+      const currentToken = scanTokenRef.current;
+
+      if (
+        !isCameraActive ||
+        !isCameraReady ||
+        !cameraRef.current ||
+        isScanningRef.current ||
+        unmountedRef.current
+      ) {
+        return;
+      }
+
+      isScanningRef.current = true;
+      let snapshotUri: string | null = null;
+      let nextDelay = 120;
+
+      try {
+        const photo = await cameraRef.current.takePictureAsync({
+          quality: 0.45,
+          shutterSound: false,
+          exif: false,
+        });
+
+        if (currentToken !== scanTokenRef.current || unmountedRef.current) {
+          if (photo?.uri) await borrarArchivoTemporal(photo.uri);
+          return;
+        }
+
+        if (!photo?.uri) {
+          nextDelay = 250;
+          return;
+        }
+        snapshotUri = photo.uri;
+
+        const { rawText, extracted, nativeUnavailable } = await recognizePlateFromImageUri(
+          snapshotUri,
+          knownPlatesMapRef.current
+        );
+
+        if (nativeUnavailable) {
           setNativeModuleError('Módulo OCR no disponible en esta compilación.');
           return;
         }
-        nextDelay = 1200;
-        return;
-      }
 
-      if (currentToken !== scanTokenRef.current || unmountedRef.current) return;
+        if (currentToken !== scanTokenRef.current || unmountedRef.current) return;
 
-      const textBlocks = ocrResult?.blocks?.map((b) => b.text) || [];
-      const rawText = ocrResult?.text || '';
-
-      if (!textBlocks.length || !rawText.trim()) {
-        nextDelay = 1200;
-      } else {
-        const extracted = extraerPlacaDeTextoOCR(textBlocks);
         if (extracted && extracted.placa) {
-          nextDelay = 150;
+          setDetectedInput(extracted.placa);
+          setLiveHint(`Detectada: ${extracted.placa}`);
+
+          const isKnownWorkshopPlate = knownPlatesMapRef.current.has(extracted.clave);
+
+          // Match instantáneo (1 frame) si coincide con un vehículo del taller o captura manual
+          if (isKnownWorkshopPlate || forceImmediate) {
+            Vibration.vibrate(80);
+            scanTokenRef.current += 1;
+            setTorchEnabled(false);
+            setConfirmedPlate(extracted.placa);
+            bufferRef.current = { placa: '', count: 0, lastTimestamp: 0 };
+            lookupAndNavigate(extracted.placa);
+            return;
+          }
+
+          // Placa válida desconocida: 2 lecturas en <= 4s para confirmar
+          nextDelay = 80;
           const now = Date.now();
           const buf = bufferRef.current;
-          const isExpired = now - buf.lastTimestamp > 5000;
+          const isExpired = now - buf.lastTimestamp > 4000;
 
           if (buf.placa === extracted.placa && !isExpired) {
             buf.count += 1;
@@ -233,47 +293,70 @@ export default function MechanicScannerScreen({ navigation }: Props) {
           }
 
           if (buf.count >= 2) {
-            Vibration.vibrate(100);
+            Vibration.vibrate(80);
             scanTokenRef.current += 1;
             setTorchEnabled(false);
             setConfirmedPlate(extracted.placa);
-            setDetectedInput(extracted.placa);
             bufferRef.current = { placa: '', count: 0, lastTimestamp: 0 };
             lookupAndNavigate(extracted.placa);
             return;
           }
+        } else if (rawText.trim()) {
+          const cleanPreview = rawText.replace(/\s+/g, ' ').trim().slice(0, 24);
+          setLiveHint(`Leyendo: ${cleanPreview}`);
+          nextDelay = 250;
         } else {
-          nextDelay = 900;
+          setLiveHint('Apunta a la placa...');
+          nextDelay = 350;
+        }
+      } catch {
+        nextDelay = 450;
+      } finally {
+        if (snapshotUri) await borrarArchivoTemporal(snapshotUri);
+        isScanningRef.current = false;
+
+        if (
+          !forceImmediate &&
+          currentToken === scanTokenRef.current &&
+          !unmountedRef.current &&
+          isCameraActive
+        ) {
+          if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
+          nextTimerRef.current = setTimeout(() => {
+            if (currentToken === scanTokenRef.current && !unmountedRef.current) {
+              runSingleCapturePass(false);
+            }
+          }, nextDelay);
         }
       }
-    } catch {
-      nextDelay = 1200;
-    } finally {
-      if (snapshotUri) await borrarArchivoTemporal(snapshotUri);
-      isScanningRef.current = false;
-      if (currentToken === scanTokenRef.current && !unmountedRef.current) {
-        if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
-        nextTimerRef.current = setTimeout(() => {
-          if (currentToken === scanTokenRef.current && !unmountedRef.current) {
-            processFrame();
-          }
-        }, nextDelay);
-      }
-    }
-  }, [isCameraMounted, isCameraReady, lookupAndNavigate]);
+    },
+    [isCameraActive, isCameraReady, lookupAndNavigate]
+  );
 
   useEffect(() => {
-    if (isCameraMounted && isCameraReady) {
+    if (isCameraActive && isCameraReady) {
       const currentToken = scanTokenRef.current;
       if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
       nextTimerRef.current = setTimeout(() => {
-        if (currentToken === scanTokenRef.current) processFrame();
-      }, 300);
+        if (currentToken === scanTokenRef.current) {
+          runSingleCapturePass(false);
+        }
+      }, 200);
       return () => {
         if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
       };
     }
-  }, [isCameraMounted, isCameraReady, processFrame]);
+  }, [isCameraActive, isCameraReady, runSingleCapturePass]);
+
+  const handleCameraReady = async () => {
+    const optimal = await selectOptimalCameraPictureSize(cameraRef.current);
+    if (optimal) setPictureSize(optimal);
+    setIsCameraReady(true);
+  };
+
+  const canSearchManual =
+    Boolean(detectedInput.trim()) &&
+    (validarPlaca(detectedInput) || knownPlatesMapRef.current.has(claveBusqueda(detectedInput)));
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
@@ -301,19 +384,17 @@ export default function MechanicScannerScreen({ navigation }: Props) {
                 </TouchableOpacity>
               )}
             </View>
-          ) : isCameraMounted ? (
+          ) : (
             <CameraView
               ref={cameraRef}
               style={StyleSheet.absoluteFill}
+              active={isCameraActive}
+              autofocus="on"
+              pictureSize={pictureSize}
               enableTorch={torchEnabled}
               animateShutter={false}
-              onCameraReady={() => setIsCameraReady(true)}
+              onCameraReady={handleCameraReady}
             />
-          ) : (
-            <View style={styles.simulatedCamera}>
-              <Ionicons name="checkmark-circle" size={48} color={Colors.success} />
-              <Text style={styles.simulatedTitle}>Placa Detectada: {confirmedPlate}</Text>
-            </View>
           )}
 
           {/* Overlay con guía */}
@@ -333,20 +414,33 @@ export default function MechanicScannerScreen({ navigation }: Props) {
               <View style={styles.maskDimmed} pointerEvents="none" />
             </View>
             <View style={[styles.maskDimmed, styles.bottomOverlay]} pointerEvents="box-none">
-              <Text style={styles.guideInstruction}>
-                {confirmedPlate ? `Buscando ${confirmedPlate}...` : 'Encuadra la placa de auto o moto'}
-              </Text>
-              {permission?.granted && isCameraMounted && (
-                <TouchableOpacity
-                  style={[styles.torchBtn, torchEnabled && { backgroundColor: Colors.gold }]}
-                  onPress={() => setTorchEnabled(!torchEnabled)}
-                >
-                  <Ionicons
-                    name={torchEnabled ? 'flash' : 'flash-outline'}
-                    size={20}
-                    color={torchEnabled ? Colors.bgSection : Colors.textWhite}
-                  />
-                </TouchableOpacity>
+              <View style={styles.liveHintPill}>
+                <Text style={styles.guideInstruction}>
+                  {confirmedPlate ? `Buscando ${confirmedPlate}...` : liveHint}
+                </Text>
+              </View>
+
+              {permission?.granted && isCameraActive && (
+                <View style={styles.cameraToolsRow}>
+                  <TouchableOpacity
+                    style={[styles.torchBtn, torchEnabled && { backgroundColor: Colors.gold }]}
+                    onPress={() => setTorchEnabled(!torchEnabled)}
+                  >
+                    <Ionicons
+                      name={torchEnabled ? 'flash' : 'flash-outline'}
+                      size={20}
+                      color={torchEnabled ? Colors.bgSection : Colors.textWhite}
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.snapBtn}
+                    onPress={() => runSingleCapturePass(true)}
+                  >
+                    <Ionicons name="scan" size={18} color={Colors.bgSection} style={{ marginRight: 6 }} />
+                    <Text style={styles.snapBtnText}>Leer Ahora</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           </View>
@@ -367,10 +461,10 @@ export default function MechanicScannerScreen({ navigation }: Props) {
             <TouchableOpacity
               style={[
                 styles.btnLookup,
-                (!validarPlaca(detectedInput) || isSearching) && { opacity: 0.45 },
+                (!canSearchManual || isSearching) && { opacity: 0.45 },
               ]}
               onPress={() => lookupAndNavigate(detectedInput)}
-              disabled={!validarPlaca(detectedInput) || isSearching}
+              disabled={!canSearchManual || isSearching}
             >
               {isSearching ? (
                 <ActivityIndicator size="small" color={Colors.bgSection} />
@@ -436,7 +530,7 @@ const styles = StyleSheet.create({
   },
   maskDimmed: {
     flex: 1,
-    backgroundColor: 'rgba(6, 10, 19, 0.65)',
+    backgroundColor: 'rgba(6, 10, 19, 0.62)',
   },
   maskRow: {
     flexDirection: 'row',
@@ -479,23 +573,50 @@ const styles = StyleSheet.create({
   bottomOverlay: {
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  liveHintPill: {
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
   },
   guideInstruction: {
     color: Colors.textWhite,
     fontSize: FontSize.xs,
     fontFamily: Fonts.inter.medium,
+  },
+  cameraToolsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
     marginTop: Spacing.md,
   },
   torchBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.borderLight,
+  },
+  snapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.gold,
+    paddingHorizontal: Spacing.lg,
+    height: 42,
+    borderRadius: Radius.full,
+    ...Shadows.gold,
+  },
+  snapBtnText: {
+    color: Colors.bgSection,
+    fontSize: FontSize.xs,
+    fontFamily: Fonts.outfit.bold,
   },
   bottomPanel: {
     backgroundColor: Colors.bgSurface,

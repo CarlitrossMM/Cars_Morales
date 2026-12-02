@@ -470,6 +470,20 @@ export default function ClientDashboardPage() {
       </header>
 
       <main style={styles.main}>
+        {vehicles.some((v) => isReadyStatus(v.repairStatus)) && (
+          <div style={{
+            background: 'rgba(16,185,129,0.12)',
+            border: '1px solid #10b981',
+            borderRadius: '1rem',
+            padding: '1rem 1.25rem',
+            color: '#6ee7b7',
+            fontWeight: 600,
+            fontSize: '0.9rem'
+          }}>
+            🎉 ¡Aviso importante! Tienes un vehículo validado y listo para recoger en Cars Morales.
+          </div>
+        )}
+
         {user?.wearablePin && (
           <section>
             <div style={styles.pinCard}>

@@ -9,7 +9,7 @@
  */
 
 import Fuse from 'fuse.js';
-import { validarPlaca, normalizarPlaca } from '../src/utils/validarPlaca';
+import { validarPlaca, normalizarPlaca, extraerPlacaDeTextoOCR } from '../src/utils/validarPlaca';
 
 describe('SUITE 1: REQ-OP-01 & REQ-VAL-01 - Autenticación y Validación de Entradas de Login', () => {
   const validateLoginInputs = (email, password) => {
@@ -156,6 +156,15 @@ describe('SUITE 3: REQ-OP-03 & REQ-VAL-02 - Filtro Regex de Placas en Escáner',
     expect(validarPlaca('123456')).toBe(false);
     expect(normalizarPlaca('TALLER')).toBeNull();
     expect(normalizarPlaca('123456')).toBeNull();
+
+    // OCR en 2 líneas apiladas (placa de moto) y match directo contra placas del taller
+    const motoStacked = extraerPlacaDeTextoOCR(['H3A\n44S']);
+    expect(motoStacked?.placa).toBe('H3A44S');
+
+    const knownMap = new Map([['UML1213', 'UML-1213']]);
+    const knownMatch = extraerPlacaDeTextoOCR(['FORD\nUML 1213'], knownMap);
+    expect(knownMatch?.placa).toBe('UML-1213');
+    expect(knownMatch?.formato).toBe('KNOWN');
   });
 });
 
