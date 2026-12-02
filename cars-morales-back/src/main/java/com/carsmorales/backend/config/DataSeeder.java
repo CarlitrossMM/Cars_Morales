@@ -8,8 +8,11 @@ import com.carsmorales.backend.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 public class DataSeeder implements CommandLineRunner {
@@ -19,70 +22,109 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final ServiceRepository serviceRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JdbcTemplate jdbcTemplate;
 
-    public DataSeeder(UserRepository userRepository, ServiceRepository serviceRepository, PasswordEncoder passwordEncoder) {
+    public DataSeeder(
+            UserRepository userRepository,
+            ServiceRepository serviceRepository,
+            PasswordEncoder passwordEncoder,
+            JdbcTemplate jdbcTemplate) {
         this.userRepository = userRepository;
         this.serviceRepository = serviceRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
-    public void run(String... args) throws Exception {
+    public void run(String... args) {
+        ensureRoleCheckConstraint();
         seedAdminUser();
         seedServices();
     }
 
-    private void seedAdminUser() {
-        if (userRepository.count() == 0) {
-            logger.info("Users table is empty. Initializing default ADMIN user...");
-            User adminUser = User.builder()
-                    .name("Gerente General")
-                    .email("gerente@carsmorales.com")
-                    .password(passwordEncoder.encode("admin123"))
-                    .role(Role.ADMIN)
-                    .wearablePin("0000") // Admin PIN reservado
-                    .build();
-            userRepository.save(adminUser);
-            logger.info("Default ADMIN user created successfully (Email: gerente@carsmorales.com, PIN: 0000)");
-        } else {
-            logger.info("Users table already contains records. Verifying PINs for existing users...");
-        }
+    /**
+     * Hibernate ddl-auto=update no actualiza el CHECK constraint de enums en PostgreSQL.
+     * Eliminamos cualquier constraint viejo sobre users.role y lo recreamos incluyendo MECHANIC.
+     */
+    private void ensureRoleCheckConstraint() {
+        try {
+            List<String> constraintNames = jdbcTemplate.queryForList(
+                    "SELECT c.conname " +
+                    "FROM pg_constraint c " +
+                    "JOIN pg_class t ON c.conrelid = t.oid " +
+                    "WHERE t.relname = 'users' AND c.contype = 'c' " +
+                    "AND pg_get_constraintdef(c.oid) ILIKE '%role%'",
+                    String.class
+            );
 
-        // Asegurar usuario MECHANIC por defecto para el módulo de taller
-        if (!userRepository.existsByEmail("mecanico@carsmorales.com")) {
-            String mechanicPin;
-            do {
-                mechanicPin = String.format("%04d", (int)(Math.random() * 10000));
-            } while (userRepository.existsByWearablePin(mechanicPin));
-
-            User mechanicUser = User.builder()
-                    .name("Ing. Carlos Morales (Mecánico)")
-                    .email("mecanico@carsmorales.com")
-                    .password(passwordEncoder.encode("mecanico123"))
-                    .role(Role.MECHANIC)
-                    .wearablePin(mechanicPin)
-                    .build();
-            userRepository.save(mechanicUser);
-            logger.info("Default MECHANIC user created successfully (Email: mecanico@carsmorales.com)");
-        }
-
-        // Asignar PIN a cualquier usuario existente (Admin o Cliente) que no tenga PIN asignado en la BD
-        userRepository.findAll().forEach(user -> {
-            if (user.getWearablePin() == null || user.getWearablePin().trim().isEmpty()) {
-                if (user.getRole() == Role.ADMIN) {
-                    user.setWearablePin("0000");
-                } else {
-                    // Generar PIN único de 4 dígitos
-                    String pin;
-                    do {
-                        pin = String.format("%04d", (int)(Math.random() * 10000));
-                    } while (userRepository.existsByWearablePin(pin));
-                    user.setWearablePin(pin);
+            for (String conname : constraintNames) {
+                if (conname != null && conname.matches("^[a-zA-Z0-9_]+$")) {
+                    jdbcTemplate.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS " + conname);
+                    logger.info("Dropped legacy check constraint '{}' on users table.", conname);
                 }
-                userRepository.save(user);
-                logger.info("Assigned wearable PIN '{}' to existing user {}", user.getWearablePin(), user.getEmail());
             }
-        });
+
+            jdbcTemplate.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
+            jdbcTemplate.execute("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('ADMIN', 'MECHANIC', 'CLIENT'))");
+            logger.info("Ensured users_role_check constraint allows ADMIN, MECHANIC, CLIENT.");
+        } catch (Exception e) {
+            logger.error("Error updating users_role_check constraint: {}", e.getMessage(), e);
+        }
+    }
+
+    private String generateUniquePin() {
+        for (int i = 0; i < 100; i++) {
+            String pin = String.format("%04d", (int) (Math.random() * 10000));
+            if (!userRepository.existsByWearablePin(pin)) {
+                return pin;
+            }
+        }
+        return null;
+    }
+
+    private void seedAdminUser() {
+        try {
+            if (userRepository.count() == 0) {
+                logger.info("Users table is empty. Initializing default ADMIN user...");
+                User adminUser = User.builder()
+                        .name("Gerente General")
+                        .email("gerente@carsmorales.com")
+                        .password(passwordEncoder.encode("admin123"))
+                        .role(Role.ADMIN)
+                        .wearablePin("0000")
+                        .build();
+                userRepository.save(adminUser);
+                logger.info("Default ADMIN user created successfully (Email: gerente@carsmorales.com, PIN: 0000)");
+            } else {
+                logger.info("Users table already contains records. Verifying PINs for existing users...");
+            }
+
+            if (!userRepository.existsByEmail("mecanico@carsmorales.com")) {
+                User mechanicUser = User.builder()
+                        .name("Ing. Carlos Morales (Mecánico)")
+                        .email("mecanico@carsmorales.com")
+                        .password(passwordEncoder.encode("mecanico123"))
+                        .role(Role.MECHANIC)
+                        .wearablePin(generateUniquePin())
+                        .build();
+                userRepository.save(mechanicUser);
+                logger.info("Default MECHANIC user created successfully (Email: mecanico@carsmorales.com)");
+            }
+
+            userRepository.findAll().forEach(user -> {
+                if (user.getWearablePin() == null || user.getWearablePin().trim().isEmpty()) {
+                    if (user.getRole() == Role.ADMIN && !userRepository.existsByWearablePin("0000")) {
+                        user.setWearablePin("0000");
+                    } else {
+                        user.setWearablePin(generateUniquePin());
+                    }
+                    userRepository.save(user);
+                    logger.info("Assigned wearable PIN '{}' to existing user {}", user.getWearablePin(), user.getEmail());
+                }
+            });
+        } catch (Exception e) {
+            logger.error("Error during user seeding (non-fatal): {}", e.getMessage(), e);
+        }
     }
 
     private void seedServices() {
